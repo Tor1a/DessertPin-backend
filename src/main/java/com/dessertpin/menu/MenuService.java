@@ -51,6 +51,16 @@ public class MenuService {
 		return repository.findPublicListed();
 	}
 
+	public List<Menu> findPublicListed(MenuStatus status) {
+		if (status == null) {
+			return repository.findPublicListed();
+		}
+		if (!status.isPublicListed()) {
+			throw new InvalidStatusFilterException(status.name());
+		}
+		return repository.findPublicListedByStatus(status);
+	}
+
 	public Optional<Menu> findPublicBySlug(String slug) {
 		return repository.findBySlug(slug).filter(m -> m.getStatus().hasPublicPage());
 	}

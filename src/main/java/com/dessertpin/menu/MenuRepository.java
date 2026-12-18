@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface MenuRepository extends JpaRepository<Menu, Integer> {
 
@@ -23,4 +24,11 @@ public interface MenuRepository extends JpaRepository<Menu, Integer> {
 		order by m.trendingAt desc nulls last, m.id desc
 		""")
 	List<Menu> findPublicListed();
+
+	@Query("""
+		select m from Menu m
+		where m.status = :status
+		order by m.trendingAt desc nulls last, m.id desc
+		""")
+	List<Menu> findPublicListedByStatus(@Param("status") MenuStatus status);
 }

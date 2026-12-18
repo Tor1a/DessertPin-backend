@@ -1,6 +1,7 @@
 package com.dessertpin.common;
 
 import com.dessertpin.menu.DuplicateMenuException;
+import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,11 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	ResponseEntity<ApiError> invalid(MethodArgumentNotValidException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", "요청 값이 올바르지 않습니다."));
+	}
+
+	@ExceptionHandler(InvalidStatusFilterException.class)
+	ResponseEntity<ApiError> invalidStatusFilter(InvalidStatusFilterException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 
 	@ExceptionHandler(MenuNotFoundException.class)

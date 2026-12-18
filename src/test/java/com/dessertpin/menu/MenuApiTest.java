@@ -181,4 +181,55 @@ class MenuApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.detectedAt").doesNotExist())
 				.andExpect(jsonPath("$.trendingAt").doesNotExist());
 	}
+
+	void 다섯_상태를_만든다() throws Exception {
+		int trending = createOk("유행", "trending-one");
+		int steady = createOk("꾸준", "steady-one");
+		int fading = createOk("시듦", "fading-one");
+		int archived = createOk("보관", "archived-one");
+		createOk("후보", "candidate-one");
+		for (int id : new int[] {trending, steady, fading, archived}) {
+			changeStatus(id, "{\"status\":\"TRENDING\"}").andExpect(status().isOk());
+		}
+		changeStatus(steady, "{\"status\":\"STEADY\"}").andExpect(status().isOk());
+		changeStatus(fading, "{\"status\":\"FADING\"}").andExpect(status().isOk());
+		changeStatus(archived, "{\"status\":\"FADING\"}").andExpect(status().isOk());
+		changeStatus(archived, "{\"status\":\"ARCHIVED\"}").andExpect(status().isOk());
+	}
+
+	@Test
+	void status_없이_조회하면_공개_상태_셋_모두_나온다() throws Exception {
+		다섯_상태를_만든다();
+		mvc.perform(get("/api/public/menus")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(3))
+				.andExpect(jsonPath("$[?(@.slug=='trending-one')]").exists())
+				.andExpect(jsonPath("$[?(@.slug=='steady-one')]").exists())
+				.andExpect(jsonPath("$[?(@.slug=='fading-one')]").exists());
+	}
+
+	@Test
+	void status_TRENDING이면_유행_메뉴만_나온다() throws Exception {
+		다섯_상태를_만든다();
+		mvc.perform(get("/api/public/menus").param("status", "TRENDING")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].slug").value("trending-one"));
+	}
+
+	@Test
+	void status_FADING이면_시드는_메뉴만_나온다() throws Exception {
+		다섯_상태를_만든다();
+		mvc.perform(get("/api/public/menus").param("status", "FADING")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].slug").value("fading-one"));
+	}
+
+	@Test
+	void 공개_목록_상태가_아닌_status는_400이다() throws Exception {
+		다섯_상태를_만든다();
+		for (String value : new String[] {"CANDIDATE", "ARCHIVED", "HOT", "trending", ""}) {
+			mvc.perform(get("/api/public/menus").param("status", value))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		}
+	}
 }
