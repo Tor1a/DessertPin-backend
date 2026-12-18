@@ -37,9 +37,9 @@ class NextPageRevalidatorHttpTest {
 							continue; // 응답 없이 연결을 닫는다
 						}
 						in.skip(length);
+						okCount.incrementAndGet(); // 응답을 쓰기 전에 센다(클라이언트가 먼저 검증하는 경합 방지)
 						s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 								.getBytes(StandardCharsets.US_ASCII));
-						okCount.incrementAndGet();
 					} catch (Exception ignored) {
 						// 서버가 닫힐 때의 예외
 					}
