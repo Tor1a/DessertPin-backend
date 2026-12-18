@@ -1,0 +1,12 @@
+CREATE TABLE menus (
+  id SERIAL PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  name TEXT UNIQUE NOT NULL,
+  is_seasonal BOOLEAN NOT NULL DEFAULT false,
+  status TEXT NOT NULL DEFAULT 'CANDIDATE'
+    CHECK (status IN ('CANDIDATE','TRENDING','STEADY','FADING','ARCHIVED')),
+  first_signal_at TIMESTAMPTZ,
+  detected_at TIMESTAMPTZ,
+  trending_at TIMESTAMPTZ,
+  status_changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
