@@ -1,0 +1,90 @@
+package com.dessertpin.menu;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.dessertpin.support.IntegrationTest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class MenuServiceTest extends IntegrationTest {
+
+	@Autowired
+	MenuService service;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	@BeforeEach
+	void 메뉴를_비운다() {
+		jdbc.update("delete from menus");
+	}
+
+	@Test
+	void 등록하면_CANDIDATE이고_공개_목록에_없다() {
+		Menu m = service.create("두쫀쿠", "dujjonku");
+		assertThat(m.getStatus()).isEqualTo(MenuStatus.CANDIDATE);
+		assertThat(m.getDetectedAt()).isNotNull();
+		assertThat(m.getStatusChangedAt()).isNotNull();
+		assertThat(m.isSeasonal()).isFalse();
+		assertThat(service.findPublicListed()).isEmpty();
+		assertThat(service.findPublicBySlug("dujjonku")).isEmpty();
+	}
+
+	@Test
+	void TRENDING으로_올리면_공개되고_trendingAt이_찍힌다() {
+		Menu m = service.create("두쫀쿠", "dujjonku");
+		service.changeStatus(m.getId(), MenuStatus.TRENDING);
+		assertThat(service.findPublicListed()).extracting(Menu::getSlug).containsExactly("dujjonku");
+		assertThat(service.findPublicBySlug("dujjonku").orElseThrow().getTrendingAt()).isNotNull();
+	}
+
+	@Test
+	void ARCHIVED는_목록에_없지만_페이지는_남는다() {
+		Menu m = service.create("두쫀쿠", "dujjonku");
+		service.changeStatus(m.getId(), MenuStatus.TRENDING);
+		service.changeStatus(m.getId(), MenuStatus.FADING);
+		service.changeStatus(m.getId(), MenuStatus.ARCHIVED);
+		assertThat(service.findPublicListed()).isEmpty();
+		assertThat(service.findPublicBySlug("dujjonku")).isPresent();
+	}
+
+	@Test
+	void 허용되지_않는_전이는_거부하고_상태가_그대로다() {
+		Menu m = service.create("두쫀쿠", "dujjonku");
+		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.ARCHIVED))
+			.isInstanceOf(InvalidStatusTransitionException.class);
+		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.CANDIDATE))
+			.isInstanceOf(InvalidStatusTransitionException.class);
+		assertThat(service.findAll().get(0).getStatus()).isEqualTo(MenuStatus.CANDIDATE);
+	}
+
+	@Test
+	void 같은_이름이나_slug는_DuplicateMenuException() {
+		service.create("두쫀쿠", "dujjonku");
+		assertThatThrownBy(() -> service.create("두쫀쿠", "other"))
+			.isInstanceOf(DuplicateMenuException.class);
+		assertThatThrownBy(() -> service.create("다른이름", "dujjonku"))
+			.isInstanceOf(DuplicateMenuException.class);
+		assertThat(service.findAll()).hasSize(1);
+	}
+
+	@Test
+	void 없는_id는_MenuNotFoundException() {
+		assertThatThrownBy(() -> service.changeStatus(999_999, MenuStatus.TRENDING))
+			.isInstanceOf(MenuNotFoundException.class);
+	}
+
+	@Test
+	void findAll은_id_내림차순이고_findPublicListed는_trendingAt_내림차순이다() throws Exception {
+		Menu a = service.create("가", "a");
+		Menu b = service.create("나", "b");
+		service.changeStatus(a.getId(), MenuStatus.TRENDING);
+		Thread.sleep(5);
+		service.changeStatus(b.getId(), MenuStatus.TRENDING);
+		assertThat(service.findAll()).extracting(Menu::getSlug).containsExactly("b", "a");
+		assertThat(service.findPublicListed()).extracting(Menu::getSlug).containsExactly("b", "a");
+	}
+}

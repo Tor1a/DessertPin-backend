@@ -1,0 +1,53 @@
+package com.dessertpin.menu;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class MenuService {
+
+	private final MenuRepository repository;
+	private final Clock clock;
+
+	@Transactional
+	public Menu create(String name, String slug) {
+		if (repository.existsByName(name)) {
+			throw new DuplicateMenuException("이미 있는 메뉴 이름입니다: " + name);
+		}
+		if (repository.existsBySlug(slug)) {
+			throw new DuplicateMenuException("이미 있는 slug입니다: " + slug);
+		}
+		try {
+			return repository.saveAndFlush(Menu.create(name, slug, Instant.now(clock)));
+		} catch (DataIntegrityViolationException e) {
+			throw new DuplicateMenuException("이미 있는 메뉴입니다: " + name + " / " + slug, e);
+		}
+	}
+
+	@Transactional
+	public Menu changeStatus(Integer id, MenuStatus next) {
+		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
+		menu.changeStatus(next, Instant.now(clock));
+		return menu;
+	}
+
+	public List<Menu> findAll() {
+		return repository.findAllByOrderByIdDesc();
+	}
+
+	public List<Menu> findPublicListed() {
+		return repository.findPublicListed();
+	}
+
+	public Optional<Menu> findPublicBySlug(String slug) {
+		return repository.findBySlug(slug).filter(m -> m.getStatus().hasPublicPage());
+	}
+}
