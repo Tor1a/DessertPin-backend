@@ -33,7 +33,11 @@ public class NextPageRevalidator implements PageRevalidator {
 	}
 
 	private static JdkClientHttpRequestFactory timeoutFactory() {
-		HttpClient httpClient = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+		// 기본값(HTTP/2)은 h2c 업그레이드 헤더를 보내는데 Next.js(Node)가 받지 못하고 연결을 끊는다.
+		HttpClient httpClient = HttpClient.newBuilder()
+			.version(HttpClient.Version.HTTP_1_1)
+			.connectTimeout(TIMEOUT)
+			.build();
 		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
 		factory.setReadTimeout(TIMEOUT);
 		return factory;
