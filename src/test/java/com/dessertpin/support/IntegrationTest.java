@@ -7,9 +7,10 @@ import org.springframework.context.annotation.Import;
 // 모든 테스트가 같은 컨텍스트를 공유하도록 관리자 계정(admin / test-password)과 MockMvc 설정을 여기에 둔다.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"dessertpin.admin.username=admin",
-		"dessertpin.admin.password-hash=$2a$10$YoYWZ1cbO.zarSs2mnH9YeDfDzKBI9FApEpqeXewLG92d02odrcF6"
+		"dessertpin.admin.password-hash=$2a$10$YoYWZ1cbO.zarSs2mnH9YeDfDzKBI9FApEpqeXewLG92d02odrcF6",
+		"dessertpin.revalidate.secret=test-revalidate-secret"
 })
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({ TestcontainersConfiguration.class, RevalidatorTestConfiguration.class })
 public abstract class IntegrationTest {
 }

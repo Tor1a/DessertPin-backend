@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import com.dessertpin.revalidate.PublicContentChangedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +18,7 @@ public class MenuService {
 
 	private final MenuRepository repository;
 	private final Clock clock;
+	private final ApplicationEventPublisher events;
 
 	@Transactional
 	public Menu create(String name, String slug) {
@@ -36,6 +39,7 @@ public class MenuService {
 	public Menu changeStatus(Integer id, MenuStatus next) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		menu.changeStatus(next, Instant.now(clock));
+		events.publishEvent(new PublicContentChangedEvent(List.of("/", "/menus/" + menu.getSlug())));
 		return menu;
 	}
 

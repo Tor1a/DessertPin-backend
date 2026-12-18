@@ -33,3 +33,6 @@ dessertpin:
   admin:
     username: ${ADMIN_USERNAME}
     password-hash: ${ADMIN_PASSWORD_HASH}
+  revalidate:
+    next-origin: ${NEXT_ORIGIN:http://localhost:3000}
+    secret: ${REVALIDATE_SECRET}
