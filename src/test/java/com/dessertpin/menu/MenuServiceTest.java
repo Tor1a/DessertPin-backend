@@ -78,13 +78,34 @@ class MenuServiceTest extends IntegrationTest {
 	}
 
 	@Test
+	void findPublicListed_status는_해당_상태만_돌려주고_공개_상태가_아니면_거부한다() {
+		Menu t = service.create("유행", "t");
+		Menu s = service.create("꾸준", "s");
+		Menu f = service.create("시듦", "f");
+		service.create("후보", "c");
+		for (Menu m : new Menu[] {t, s, f}) {
+			service.changeStatus(m.getId(), MenuStatus.TRENDING);
+		}
+		service.changeStatus(s.getId(), MenuStatus.STEADY);
+		service.changeStatus(f.getId(), MenuStatus.FADING);
+		assertThat(service.findPublicListed()).hasSize(3);
+		assertThat(service.findPublicListed(MenuStatus.TRENDING)).extracting(Menu::getSlug).containsExactly("t");
+		assertThat(service.findPublicListed(MenuStatus.FADING)).extracting(Menu::getSlug).containsExactly("f");
+		assertThatThrownBy(() -> service.findPublicListed(MenuStatus.CANDIDATE))
+			.isInstanceOf(InvalidStatusFilterException.class);
+		assertThatThrownBy(() -> service.findPublicListed(MenuStatus.ARCHIVED))
+			.isInstanceOf(InvalidStatusFilterException.class);
+	}
+
+	@Test
 	void findAll은_id_내림차순이고_findPublicListed는_trendingAt_내림차순이다() throws Exception {
 		Menu a = service.create("가", "a");
 		Menu b = service.create("나", "b");
-		service.changeStatus(a.getId(), MenuStatus.TRENDING);
-		Thread.sleep(5);
+		// b를 먼저, a를 나중에 올린다. id 내림차순(b, a)과 달라야 trendingAt 정렬이 검증된다.
 		service.changeStatus(b.getId(), MenuStatus.TRENDING);
+		Thread.sleep(5);
+		service.changeStatus(a.getId(), MenuStatus.TRENDING);
 		assertThat(service.findAll()).extracting(Menu::getSlug).containsExactly("b", "a");
-		assertThat(service.findPublicListed()).extracting(Menu::getSlug).containsExactly("b", "a");
+		assertThat(service.findPublicListed()).extracting(Menu::getSlug).containsExactly("a", "b");
 	}
 }
