@@ -127,18 +127,31 @@ class AdminAuthTest extends IntegrationTest {
 
 	@Test
 	void 로그인과_로그아웃은_CSRF_쿠키를_지우고_새_토큰을_받게_한다() throws Exception {
-		Cookie csrf = csrfCookie();
-		MockHttpSession session = new MockHttpSession();
-		mvc.perform(login(GOOD, csrf, session))
-				.andExpect(status().isNoContent())
-				.andExpect(cookie().maxAge("XSRF-TOKEN", 0));
-		Cookie afterLogin = csrfCookie(); // 지워진 쿠키는 보내지 않고 새로 받는다
-		assertThat(afterLogin.getValue()).isNotEqualTo(csrf.getValue());
+		// 브라우저처럼 XSRF-TOKEN 쿠키를 응답에서 받아 다음 요청에 실어 보낸다.
+		MvcResult first = mvc.perform(get("/api/admin/csrf")).andExpect(status().isNoContent()).andReturn();
+		Cookie a = first.getResponse().getCookie("XSRF-TOKEN");
 
-		mvc.perform(withCsrf(post("/api/admin/logout"), afterLogin).session(session))
+		// (a) 쿠키를 보내면 새 토큰이 발급되지 않는다.
+		MvcResult again = mvc.perform(get("/api/admin/csrf").cookie(a)).andExpect(status().isNoContent()).andReturn();
+		Cookie reissued = again.getResponse().getCookie("XSRF-TOKEN");
+		assertThat(reissued == null || reissued.getValue().equals(a.getValue())).isTrue();
+
+		// (b) 로그인 응답이 쿠키를 만료시킨다. (c) 브라우저는 쿠키를 잃으므로 다음 요청은 새 값을 받는다.
+		MockHttpSession session = new MockHttpSession();
+		mvc.perform(login(GOOD, a, session))
 				.andExpect(status().isNoContent())
 				.andExpect(cookie().maxAge("XSRF-TOKEN", 0));
-		assertThat(csrfCookie().getValue()).isNotEqualTo(afterLogin.getValue());
+		Cookie b = mvc.perform(get("/api/admin/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+		assertThat(b).isNotNull();
+		assertThat(b.getValue()).isNotEqualTo(a.getValue());
+
+		// 로그아웃도 같다.
+		mvc.perform(withCsrf(post("/api/admin/logout"), b).session(session))
+				.andExpect(status().isNoContent())
+				.andExpect(cookie().maxAge("XSRF-TOKEN", 0));
+		Cookie c = mvc.perform(get("/api/admin/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+		assertThat(c).isNotNull();
+		assertThat(c.getValue()).isNotEqualTo(b.getValue());
 	}
 
 	@Test

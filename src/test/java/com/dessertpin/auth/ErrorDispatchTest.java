@@ -28,7 +28,7 @@ class ErrorDispatchTest extends IntegrationTest {
 
 	@Test
 	void 컨트롤러_없는_공개_경로는_404() throws Exception {
-		HttpResponse<String> r = send(HttpRequest.newBuilder(uri("/api/public/menus")));
+		HttpResponse<String> r = send(HttpRequest.newBuilder(uri("/api/public/__none__")));
 		assertThat(r.statusCode()).isEqualTo(404);
 	}
 

@@ -80,7 +80,8 @@ public class SecurityConfig {
 				.httpBasic(b -> b.disable())
 				.logout(l -> l.disable())
 				.securityContext(sc -> sc.securityContextRepository(repo))
-				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository).spa())
+				// spa()가 저장소를 기본값으로 덮어쓰므로 반드시 먼저 호출하고, 주입한 저장소를 그 뒤에 지정한다.
+				.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
 				.exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))
 				.authorizeHttpRequests(a -> a
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
