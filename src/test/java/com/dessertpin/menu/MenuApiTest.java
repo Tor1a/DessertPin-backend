@@ -1,0 +1,184 @@
+package com.dessertpin.menu;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.dessertpin.support.AdminLogin;
+import com.dessertpin.support.IntegrationTest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+class MenuApiTest extends IntegrationTest {
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	AdminLogin admin;
+
+	@BeforeEach
+	void 준비() throws Exception {
+		jdbc.update("delete from menus");
+		admin = AdminLogin.login(mvc);
+	}
+
+	ResultActions create(String body) throws Exception {
+		return mvc.perform(admin.auth(post("/api/admin/menus")).contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+	int createOk(String name, String slug) throws Exception {
+		String json = create("{\"name\":\"" + name + "\",\"slug\":\"" + slug + "\"}")
+				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		return com.jayway.jsonpath.JsonPath.read(json, "$.id");
+	}
+
+	ResultActions changeStatus(int id, String body) throws Exception {
+		return mvc.perform(admin.auth(patch("/api/admin/menus/" + id + "/status"))
+				.contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+	@Test
+	void 로그인_없이_등록하면_401() throws Exception {
+		// 세션 없이, CSRF만 있는 요청
+		var csrf = mvc.perform(get("/api/admin/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN");
+		mvc.perform(post("/api/admin/menus").cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"가\",\"slug\":\"a\"}"))
+				.andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/admin/menus")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void 등록하면_201이고_CANDIDATE다() throws Exception {
+		create("{\"name\":\"두쫀쿠\",\"slug\":\"dujjonku\"}")
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.id").isNumber())
+				.andExpect(jsonPath("$.slug").value("dujjonku"))
+				.andExpect(jsonPath("$.name").value("두쫀쿠"))
+				.andExpect(jsonPath("$.status").value("CANDIDATE"))
+				.andExpect(jsonPath("$.detectedAt").exists());
+		mvc.perform(admin.auth(get("/api/admin/menus")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1));
+	}
+
+	@Test
+	void 이름_앞뒤_공백은_잘라서_저장한다() throws Exception {
+		create("{\"name\":\" 두쫀쿠 \",\"slug\":\"dujjonku\"}")
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.name").value("두쫀쿠"));
+		create("{\"name\":\"두쫀쿠\",\"slug\":\"other\"}").andExpect(status().isConflict());
+	}
+
+	@Test
+	void 빈_이름_공백뿐인_이름_잘못된_slug는_400() throws Exception {
+		String[] bodies = {
+				"{\"name\":\"\",\"slug\":\"a\"}",
+				"{\"name\":\"   \",\"slug\":\"a\"}",
+				"{\"slug\":\"a\"}",
+				"{\"name\":\"가\"}",
+				"{\"name\":\"가\",\"slug\":\"\"}",
+				"{\"name\":\"가\",\"slug\":\"Du_jjon\"}",
+				"{\"name\":\"가\",\"slug\":\"두쫀쿠\"}",
+				"{\"name\":\"가\",\"slug\":\"-a\"}",
+				"{\"name\":\"가\",\"slug\":\"a--b\"}",
+				"{\"name\":\"" + "가".repeat(51) + "\",\"slug\":\"a\"}",
+				"{\"name\":\"가\",\"slug\":\"" + "a".repeat(61) + "\"}"
+		};
+		for (String body : bodies) {
+			create(body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		}
+		mvc.perform(admin.auth(get("/api/admin/menus"))).andExpect(jsonPath("$.length()").value(0));
+	}
+
+	@Test
+	void 같은_이름이나_slug는_409_DUPLICATE_MENU() throws Exception {
+		createOk("두쫀쿠", "dujjonku");
+		create("{\"name\":\"두쫀쿠\",\"slug\":\"other\"}")
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_MENU"));
+		create("{\"name\":\"다른\",\"slug\":\"dujjonku\"}")
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_MENU"));
+	}
+
+	@Test
+	void CANDIDATE는_공개_목록과_공개_단건에_없다() throws Exception {
+		createOk("두쫀쿠", "dujjonku");
+		mvc.perform(get("/api/public/menus")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+		mvc.perform(get("/api/public/menus/dujjonku")).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MENU_NOT_FOUND"));
+	}
+
+	@Test
+	void TRENDING으로_바꾸면_공개_목록에_나온다() throws Exception {
+		int id = createOk("두쫀쿠", "dujjonku");
+		changeStatus(id, "{\"status\":\"TRENDING\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("TRENDING"))
+				.andExpect(jsonPath("$.trendingAt").exists());
+		mvc.perform(get("/api/public/menus")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].slug").value("dujjonku"))
+				.andExpect(jsonPath("$[0].name").value("두쫀쿠"))
+				.andExpect(jsonPath("$[0].status").value("TRENDING"));
+		mvc.perform(get("/api/public/menus/dujjonku")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.slug").value("dujjonku"));
+	}
+
+	@Test
+	void 허용되지_않는_전이는_409이고_상태가_그대로다() throws Exception {
+		int id = createOk("두쫀쿠", "dujjonku");
+		changeStatus(id, "{\"status\":\"ARCHIVED\"}")
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_STATUS_TRANSITION"));
+		changeStatus(id, "{\"status\":\"CANDIDATE\"}")
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INVALID_STATUS_TRANSITION"));
+		mvc.perform(admin.auth(get("/api/admin/menus")))
+				.andExpect(jsonPath("$[0].status").value("CANDIDATE"));
+	}
+
+	@Test
+	void 없는_상태값은_400() throws Exception {
+		int id = createOk("두쫀쿠", "dujjonku");
+		changeStatus(id, "{\"status\":\"HOT\"}")
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		changeStatus(id, "{}")
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+	}
+
+	@Test
+	void 없는_id는_404() throws Exception {
+		changeStatus(999_999, "{\"status\":\"TRENDING\"}")
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MENU_NOT_FOUND"));
+	}
+
+	@Test
+	void 관리자_응답은_no_store다() throws Exception {
+		mvc.perform(admin.auth(get("/api/admin/menus")))
+				.andExpect(header().string("Cache-Control", "private, no-store"));
+		create("{\"name\":\"두쫀쿠\",\"slug\":\"dujjonku\"}")
+				.andExpect(header().string("Cache-Control", "private, no-store"));
+	}
+
+	@Test
+	void 공개_응답에_id와_시각이_없다() throws Exception {
+		int id = createOk("두쫀쿠", "dujjonku");
+		changeStatus(id, "{\"status\":\"TRENDING\"}").andExpect(status().isOk());
+		mvc.perform(get("/api/public/menus"))
+				.andExpect(jsonPath("$[0].id").doesNotExist())
+				.andExpect(jsonPath("$[0].detectedAt").doesNotExist())
+				.andExpect(jsonPath("$[0].trendingAt").doesNotExist());
+		mvc.perform(get("/api/public/menus/dujjonku"))
+				.andExpect(jsonPath("$.id").doesNotExist())
+				.andExpect(jsonPath("$.detectedAt").doesNotExist())
+				.andExpect(jsonPath("$.trendingAt").doesNotExist());
+	}
+}
