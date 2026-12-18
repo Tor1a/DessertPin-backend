@@ -124,4 +124,27 @@ class AdminAuthTest extends IntegrationTest {
 		assertThat(pub).isIn(200, 404);
 		mvc.perform(get("/actuator/health")).andExpect(status().isOk());
 	}
+
+	@Test
+	void 로그인과_로그아웃은_CSRF_쿠키를_지우고_새_토큰을_받게_한다() throws Exception {
+		Cookie csrf = csrfCookie();
+		MockHttpSession session = new MockHttpSession();
+		mvc.perform(login(GOOD, csrf, session))
+				.andExpect(status().isNoContent())
+				.andExpect(cookie().maxAge("XSRF-TOKEN", 0));
+		Cookie afterLogin = csrfCookie(); // 지워진 쿠키는 보내지 않고 새로 받는다
+		assertThat(afterLogin.getValue()).isNotEqualTo(csrf.getValue());
+
+		mvc.perform(withCsrf(post("/api/admin/logout"), afterLogin).session(session))
+				.andExpect(status().isNoContent())
+				.andExpect(cookie().maxAge("XSRF-TOKEN", 0));
+		assertThat(csrfCookie().getValue()).isNotEqualTo(afterLogin.getValue());
+	}
+
+	@Test
+	void 잘못된_JSON_본문은_400_VALIDATION_FAILED() throws Exception {
+		mvc.perform(login("{not json", csrfCookie(), new MockHttpSession()))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+	}
 }

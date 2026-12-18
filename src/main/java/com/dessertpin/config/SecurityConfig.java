@@ -1,7 +1,7 @@
 package com.dessertpin.config;
 
 import com.dessertpin.common.ApiError;
-import java.util.function.Supplier;
+import jakarta.servlet.DispatcherType;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,9 +22,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.InvalidCsrfTokenException;
 import org.springframework.security.web.csrf.MissingCsrfTokenException;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -60,7 +58,13 @@ public class SecurityConfig {
 	}
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository repo, JsonMapper json)
+	CsrfTokenRepository csrfTokenRepository() {
+		return CookieCsrfTokenRepository.withHttpOnlyFalse();
+	}
+
+	@Bean
+	SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository repo,
+			CsrfTokenRepository csrfTokenRepository, JsonMapper json)
 			throws Exception {
 		AuthenticationEntryPoint unauthorized = (req, res, ex) -> write(res, json, HttpStatus.UNAUTHORIZED,
 				new ApiError("UNAUTHENTICATED", "로그인이 필요합니다."));
@@ -76,16 +80,15 @@ public class SecurityConfig {
 				.httpBasic(b -> b.disable())
 				.logout(l -> l.disable())
 				.securityContext(sc -> sc.securityContextRepository(repo))
-				.csrf(csrf -> csrf
-						.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-						.csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+				.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository).spa())
 				.exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))
 				.authorizeHttpRequests(a -> a
+						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/admin/csrf").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/admin/login", "/api/admin/logout").permitAll()
 						.requestMatchers("/api/admin/**").authenticated()
 						.requestMatchers(HttpMethod.GET, "/api/public/**", "/actuator/health").permitAll()
-						.anyRequest().authenticated());
+						.anyRequest().denyAll());
 		return http.build();
 	}
 
@@ -95,22 +98,5 @@ public class SecurityConfig {
 		res.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		res.setCharacterEncoding("UTF-8");
 		res.getWriter().write(json.writeValueAsString(body));
-	}
-
-	/** 쿠키의 원본 토큰 값을 X-XSRF-TOKEN 헤더로 그대로 받는 SPA용 핸들러(XOR 마스킹 없음). */
-	static final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
-
-		private final CsrfTokenRequestAttributeHandler delegate = new CsrfTokenRequestAttributeHandler();
-
-		@Override
-		public void handle(jakarta.servlet.http.HttpServletRequest request,
-				jakarta.servlet.http.HttpServletResponse response, Supplier<CsrfToken> csrfToken) {
-			delegate.handle(request, response, csrfToken);
-		}
-
-		@Override
-		public String resolveCsrfTokenValue(jakarta.servlet.http.HttpServletRequest request, CsrfToken csrfToken) {
-			return delegate.resolveCsrfTokenValue(request, csrfToken);
-		}
 	}
 }

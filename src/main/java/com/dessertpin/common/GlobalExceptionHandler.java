@@ -2,6 +2,7 @@ package com.dessertpin.common;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -13,5 +14,10 @@ public class GlobalExceptionHandler {
 	ResponseEntity<ApiError> badCredentials(AuthenticationException e) {
 		return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
 				.body(new ApiError("BAD_CREDENTIALS", "아이디 또는 비밀번호가 올바르지 않습니다."));
+	}
+
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	ResponseEntity<ApiError> unreadable(HttpMessageNotReadableException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", "요청 본문을 읽을 수 없습니다."));
 	}
 }
