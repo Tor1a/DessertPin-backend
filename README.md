@@ -88,7 +88,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/menus/{id}/terms`, `POST /api/admin/menus/{id}/terms` | 메뉴의 표기 변형·관련 브랜드 목록, 등록 |
 | `DELETE /api/admin/menus/{id}/terms/{termId}` | 표기 변형·관련 브랜드 삭제 |
 | `POST /api/admin/menus/{id}/signals`, `DELETE /api/admin/menus/{id}/signals/{signalId}` | 유행 판정 근거(신호) 기록, 삭제 |
-| `POST /api/admin/menus/{id}/trend/refresh` | 검색 추이를 지금 조회해 최신 결과를 저장하고 급상승이면 신호를 기록. 오류: 503 `TREND_SOURCE_UNAVAILABLE`(키 없음), 503 `TREND_RATE_LIMITED`(호출 한도 초과), 502 `TREND_SOURCE_FAILED`(조회 실패), 404 메뉴 없음 |
+| `POST /api/admin/menus/{id}/trend/refresh` | 검색 추이를 지금 조회해 최신 결과를 저장하고 급상승이면 신호를 기록. 오류: 503 `TREND_SOURCE_UNAVAILABLE`(키 없음), 503 `TREND_RATE_LIMITED`(호출 한도 초과), 503 `TREND_SOURCE_AUTH_FAILED`(API 키가 올바르지 않음, 401/403), 502 `TREND_SOURCE_FAILED`(조회 실패), 404 메뉴 없음 |
 | `DELETE /api/admin/menus/{id}` | 후보 메뉴 삭제(조사 기록·판매 관계·신호·표기 포함). 그 밖의 상태는 409 `MENU_NOT_DELETABLE` |
 | `GET /api/admin/areas`, `POST /api/admin/areas` | 상권 목록, 등록 |
 | `DELETE /api/admin/areas/{id}` | 빈 상권 삭제. 속한 매장이나 도착 알림 신청이 있으면 409 `AREA_IN_USE`. 검색 기록은 남기고 상권만 비운다 |
@@ -105,7 +105,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 
 ## 검색 추이
 
-- 매일 06:10(한국 시간)에 후보·유행 중 메뉴의 최근 56일 네이버 검색 추이를 메뉴 id 순으로 조회한다. 메뉴 하나가 실패해도 나머지는 계속하고, 호출 한도(429)를 넘으면 그날 실행을 멈춘다.
-- 급상승 규칙: 최근 7일 평균이 0보다 크고, 직전 28일 평균이 0이거나 그 2배 이상이면 급상승이다. 급상승이면 외부 수요 신호(출처 `naver-datalab`)를 기록하며, 같은 메뉴의 직전 자동 신호와 관측 시작일이 28일 미만이면 다시 기록하지 않는다. 자동 승격은 하지 않는다.
+- 매일 06:10(한국 시간)에 후보·유행 중 메뉴의 최근 56일 네이버 검색 추이를 메뉴 id 순으로 조회한다. 메뉴 하나가 실패해도 나머지는 계속하고, 호출 한도(429)를 넘거나 키 오류(401/403)가 나면 그날 실행을 멈춘다. 어제 값이 아직 없으면 하루 앞당긴 창으로 판정한다.
+- 급상승 규칙: 최근 7일 평균이 0보다 크고, 직전 28일 평균이 0이거나 그 2배 이상이면 급상승이다. 급상승이면 외부 수요 신호(출처 `naver-datalab`)를 기록하며, 같은 메뉴의 직전 자동 신호와 관측 시작일이 28일 미만이면 다시 기록하지 않는다(기록 시각은 신호가 아니라 검색 추이 결과에 남기므로 운영자가 신호를 지워도 28일간 다시 쌓이지 않는다). 자동 승격은 하지 않는다.
 - API 키가 없으면 서버는 정상 기동하고 예약 작업은 조용히 건너뛰며, 관리자 [지금 조회]는 키가 없다는 오류를 돌려준다.
 - 키는 네이버 클라우드 플랫폼 콘솔 → NAVER API HUB에서 발급한다.

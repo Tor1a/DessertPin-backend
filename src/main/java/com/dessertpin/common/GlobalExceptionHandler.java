@@ -199,6 +199,10 @@ public class GlobalExceptionHandler {
 				status = HttpStatus.SERVICE_UNAVAILABLE;
 				body = new ApiError("TREND_RATE_LIMITED", "검색 추이 호출 한도를 넘었습니다. 내일 다시 시도하세요.");
 			}
+			case AUTH_FAILED -> {
+				status = HttpStatus.SERVICE_UNAVAILABLE;
+				body = new ApiError("TREND_SOURCE_AUTH_FAILED", "검색 추이 API 키가 올바르지 않습니다. 키를 확인하세요.");
+			}
 			default -> {
 				status = HttpStatus.BAD_GATEWAY;
 				body = new ApiError("TREND_SOURCE_FAILED", "검색 추이를 가져오지 못했습니다. 잠시 뒤 다시 시도하세요.");

@@ -9,6 +9,7 @@ import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuTerm;
 import com.dessertpin.menu.MenuTermRepository;
 import com.dessertpin.menu.TermRelation;
+import com.dessertpin.signal.MenuSignalService;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
@@ -39,6 +40,9 @@ class TrendServiceTest extends IntegrationTest {
 
 	@Autowired
 	MenuTermRepository terms;
+
+	@Autowired
+	MenuSignalService signalService;
 
 	@Autowired
 	JdbcTemplate jdbc;
@@ -88,11 +92,11 @@ class TrendServiceTest extends IntegrationTest {
 	}
 
 	@Test
-	void 어제까지_56일을_조회한다() {
+	void 어제까지_57일을_조회한다() {
 		int id = menu("두쫀쿠", "dujjonku");
 		service.refresh(id);
 		assertThat(stub.calls()).hasSize(1);
-		assertThat(stub.calls().get(0).start()).isEqualTo(LocalDate.of(2026, 10, 26));
+		assertThat(stub.calls().get(0).start()).isEqualTo(LocalDate.of(2026, 10, 25));
 		assertThat(stub.calls().get(0).end()).isEqualTo(LocalDate.of(2026, 12, 20));
 		assertThat(stub.calls().get(0).keywords()).containsExactly("두쫀쿠");
 	}
@@ -227,12 +231,97 @@ class TrendServiceTest extends IntegrationTest {
 		assertThat(signalCount(id)).isEqualTo(2);
 	}
 
+	long onlySignalId(int menuId) {
+		return jdbc.queryForObject("select id from menu_signals where menu_id = ?", Long.class, menuId);
+	}
+
+	@Test
+	void 운영자가_자동_신호를_지워도_28일_안에는_다시_기록하지_않는다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY, 10, 40));
+		service.refresh(id);
+		signalService.remove(id, onlySignalId(id));
+		assertThat(signalCount(id)).isZero();
+
+		clock.advance(Duration.ofDays(1));
+		stub.willReturn(series(YESTERDAY.plusDays(1), 10, 40));
+		TrendResponse response = service.refresh(id);
+
+		assertThat(response.rising()).isTrue();
+		assertThat(response.signalRecorded()).isFalse();
+		assertThat(signalCount(id)).isZero();
+	}
+
+	@Test
+	void 운영자가_지운_뒤_28일이_지나면_다시_기록한다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY, 10, 40));
+		service.refresh(id);
+		signalService.remove(id, onlySignalId(id));
+
+		for (int day = 1; day <= 27; day++) { // 매일 조회해도 마지막 기록 시각은 지워지지 않는다
+			clock.advance(Duration.ofDays(1));
+			stub.willReturn(series(YESTERDAY.plusDays(day), 10, 40));
+			assertThat(service.refresh(id).signalRecorded()).as("day %d", day).isFalse();
+		}
+		clock.advance(Duration.ofDays(1));
+		stub.willReturn(series(YESTERDAY.plusDays(28), 10, 40));
+		assertThat(service.refresh(id).signalRecorded()).isTrue();
+		assertThat(signalCount(id)).isEqualTo(1);
+	}
+
+	@Test
+	void 마지막_하루가_아직_없으면_하루_앞당긴_창으로_판정한다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY.minusDays(1), 10, 22)); // 어제 값 없음
+
+		TrendResponse response = service.refresh(id);
+
+		assertThat(response.endDate()).isEqualTo(YESTERDAY.minusDays(1));
+		assertThat(response.startDate()).isEqualTo(YESTERDAY.minusDays(56));
+		assertThat(response.rising()).isTrue();
+		assertThat(response.riseRatio()).isGreaterThanOrEqualTo(2.0);
+		assertThat(jdbc.queryForObject("select observed_at from menu_signals where menu_id = ?",
+				java.sql.Timestamp.class, id).toInstant()).isEqualTo(Instant.parse("2026-12-12T15:00:00Z"));
+	}
+
+	@Test
+	void 마지막_이틀이_없으면_앞당기지_않고_0으로_계산한다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY.minusDays(2), 10, 22));
+
+		TrendResponse response = service.refresh(id);
+
+		assertThat(response.endDate()).isEqualTo(YESTERDAY);
+		assertThat(response.rising()).isFalse();
+	}
+
+	@Test
+	void 마지막_하루가_있으면_창을_앞당기지_않는다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY, 10, 22));
+
+		TrendResponse response = service.refresh(id);
+
+		assertThat(response.endDate()).isEqualTo(YESTERDAY);
+		assertThat(response.startDate()).isEqualTo(YESTERDAY.minusDays(55));
+		assertThat(response.rising()).isTrue();
+	}
+
+	@Test
+	void 신호_메모의_배수는_소수_첫째_자리에서_버린다() {
+		TrendEvaluation e = TrendRule.evaluate(List.of(), YESTERDAY);
+		TrendEvaluation shaped = new TrendEvaluation(e.start(), e.end(), e.recentStart(), 29.6, 10.0, 2.96, true,
+				e.weeklyAverages());
+		assertThat(TrendService.note(shaped)).endsWith("(2.9배)");
+	}
+
 	@Test
 	void 한국_날짜_기준으로_기간을_정한다() {
 		int id = menu("두쫀쿠", "dujjonku");
 		clock.set(Instant.parse("2026-12-20T16:00:00Z")); // 서울 12-21 01:00
 		service.refresh(id);
-		assertThat(stub.calls().get(0).start()).isEqualTo(LocalDate.of(2026, 10, 26));
+		assertThat(stub.calls().get(0).start()).isEqualTo(LocalDate.of(2026, 10, 25));
 		assertThat(stub.calls().get(0).end()).isEqualTo(LocalDate.of(2026, 12, 20));
 	}
 

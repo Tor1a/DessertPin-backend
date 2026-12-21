@@ -54,6 +54,10 @@ public class MenuTrendSnapshot {
 	@Column(name = "is_rising", nullable = false)
 	private boolean rising;
 
+	/** 마지막으로 자동 신호를 남긴 관측 시각. 갱신해도 지우지 않고, 신호가 삭제돼도 남는다. */
+	@Column(name = "last_signal_observed_at")
+	private Instant lastSignalObservedAt;
+
 	@JdbcTypeCode(SqlTypes.ARRAY)
 	@Column(name = "weekly_averages", nullable = false, columnDefinition = "double precision[]")
 	private List<Double> weeklyAverages;
@@ -67,6 +71,10 @@ public class MenuTrendSnapshot {
 		s.menuId = menuId;
 		s.source = source;
 		return s;
+	}
+
+	public void markSignalRecorded(Instant observedAt) {
+		this.lastSignalObservedAt = observedAt;
 	}
 
 	public void update(Instant fetchedAt, TrendEvaluation e, List<String> keywords) {

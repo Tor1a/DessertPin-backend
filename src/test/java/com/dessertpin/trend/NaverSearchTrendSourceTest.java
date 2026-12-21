@@ -121,17 +121,24 @@ class NaverSearchTrendSourceTest {
 	}
 
 	@Test
-	void status_401이면_FAILED() {
+	void status_401이면_AUTH_FAILED() {
 		server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
-		assertReason(TrendSourceException.Reason.FAILED);
+		assertReasonAndStatus(TrendSourceException.Reason.AUTH_FAILED, 401);
+	}
+
+	@Test
+	void status_403이면_AUTH_FAILED() {
+		server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+		assertReasonAndStatus(TrendSourceException.Reason.AUTH_FAILED, 403);
 	}
 
 	@Test
 	void status_500이면_FAILED() {
 		server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 
-		assertReason(TrendSourceException.Reason.FAILED);
+		assertReasonAndStatus(TrendSourceException.Reason.FAILED, 500);
 	}
 
 	@Test
@@ -225,6 +232,15 @@ class NaverSearchTrendSourceTest {
 		source.fetch(java.util.Arrays.asList(null, " ", "a", "b", "", "c", "d", "e", "f"), START, END);
 
 		server.verify();
+	}
+
+	private void assertReasonAndStatus(TrendSourceException.Reason reason, int status) {
+		assertThatThrownBy(() -> source.fetch(List.of("t"), START, END)).isInstanceOfSatisfying(
+			TrendSourceException.class, e -> {
+				assertThat(e.reason()).isEqualTo(reason);
+				assertThat(e.getMessage()).contains("status=" + status).doesNotContain(CLIENT_ID)
+					.doesNotContain(CLIENT_SECRET);
+			});
 	}
 
 	private void assertReason(TrendSourceException.Reason reason) {

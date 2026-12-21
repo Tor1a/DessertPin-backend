@@ -150,6 +150,16 @@ class MenuTrendApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 키가_틀리면_503_TREND_SOURCE_AUTH_FAILED() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willFail(Reason.AUTH_FAILED);
+		refresh(id).andExpect(status().isServiceUnavailable())
+				.andExpect(header().string("Cache-Control", "private, no-store"))
+				.andExpect(jsonPath("$.code").value("TREND_SOURCE_AUTH_FAILED"))
+				.andExpect(jsonPath("$.message").value("검색 추이 API 키가 올바르지 않습니다. 키를 확인하세요."));
+	}
+
+	@Test
 	void 출처_오류면_502_TREND_SOURCE_FAILED() throws Exception {
 		int id = menu("두쫀쿠", "dujjonku");
 		stub.willFail(Reason.FAILED);
@@ -173,8 +183,12 @@ class MenuTrendApiTest extends IntegrationTest {
 				.getContentAsString();
 		String one = mvc.perform(get("/api/public/menus/dujjonku")).andExpect(status().isOk()).andReturn().getResponse()
 				.getContentAsString();
-		assertThat(list).contains("두쫀쿠").doesNotContain("trend").doesNotContain("riseRatio");
-		assertThat(one).contains("두쫀쿠").doesNotContain("trend").doesNotContain("riseRatio");
+		assertThat(list).contains("두쫀쿠");
+		assertThat(one).contains("두쫀쿠");
+		for (String json : List.of(list, one)) {
+			assertThat(jsonKeys(new tools.jackson.databind.json.JsonMapper().readTree(json)))
+					.doesNotContain("trend", "riseRatio", "weeklyAverages");
+		}
 	}
 
 	@Test
@@ -187,5 +201,19 @@ class MenuTrendApiTest extends IntegrationTest {
 		mvc.perform(admin.auth(delete("/api/admin/menus/" + id))).andExpect(status().isNoContent());
 
 		assertThat(jdbc.queryForObject("select count(*) from menu_trend_snapshots", Integer.class)).isZero();
+	}
+
+	static java.util.Set<String> jsonKeys(tools.jackson.databind.JsonNode node) {
+		java.util.Set<String> keys = new java.util.HashSet<>();
+		if (node.isObject()) {
+			node.properties().forEach(e -> {
+				keys.add(e.getKey());
+				keys.addAll(jsonKeys(e.getValue()));
+			});
+		}
+		else if (node.isArray()) {
+			node.forEach(child -> keys.addAll(jsonKeys(child)));
+		}
+		return keys;
 	}
 }

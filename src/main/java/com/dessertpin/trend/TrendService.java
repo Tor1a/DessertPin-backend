@@ -11,6 +11,8 @@ import com.dessertpin.signal.MenuSignalService;
 import com.dessertpin.signal.SignalType;
 import com.dessertpin.signal.dto.CreateSignalRequest;
 import com.dessertpin.trend.dto.TrendResponse;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,12 +68,28 @@ public class TrendService {
 		Menu menu = menus.findById(menuId).orElseThrow(() -> new MenuNotFoundException(menuId));
 		List<String> keywords = keywordsFor(menu.getName(), terms.findAllByMenuIdOrderByIdAsc(menuId));
 		LocalDate end = LocalDate.now(clock.withZone(SEOUL)).minusDays(1);
-		LocalDate start = end.minusDays(TrendRule.WINDOW_DAYS - 1);
+		// 어제 값이 아직 게시되지 않은 경우에 대비해 하루 더 앞에서부터 57일을 조회한다.
+		LocalDate start = end.minusDays(TrendRule.WINDOW_DAYS);
 
 		List<DailyRatio> series = source.fetch(keywords, start, end); // 트랜잭션 밖
-		TrendEvaluation evaluation = TrendRule.evaluate(series, end);
+		TrendEvaluation evaluation = TrendRule.evaluate(series, evaluationEnd(series, end));
 
 		return tx.execute(status -> save(menuId, keywords, evaluation));
+	}
+
+	/**
+	 * 어제 값이 아직 없고 그제 값은 있으면(당일 게시 지연) 창을 하루 앞당긴다. 0으로 읽혀 평균이 깎이는 것을 막는다.
+	 * 그보다 더 비어 있으면 앞당기지 않고 평소처럼 없는 날을 0으로 본다.
+	 */
+	private static LocalDate evaluationEnd(List<DailyRatio> series, LocalDate end) {
+		if (series.isEmpty() || hasDay(series, end) || !hasDay(series, end.minusDays(1))) {
+			return end;
+		}
+		return end.minusDays(1);
+	}
+
+	private static boolean hasDay(List<DailyRatio> series, LocalDate day) {
+		return series.stream().anyMatch(r -> r.date().equals(day));
 	}
 
 	private TrendResponse save(Integer menuId, List<String> keywords, TrendEvaluation e) {
@@ -88,26 +106,34 @@ public class TrendService {
 
 		boolean recorded = false;
 		Instant observedAt = e.recentStart().atStartOfDay(SEOUL).toInstant();
-		if (e.rising() && !recentlyRecorded(menuId, key, observedAt)) {
+		if (e.rising() && !recentlyRecorded(snapshot, observedAt)) {
 			signalService.add(menuId, new CreateSignalRequest(SignalType.EXTERNAL_DEMAND, key, EVIDENCE_URL,
 					note(e), observedAt));
+			snapshot.markSignalRecorded(observedAt);
+			snapshots.saveAndFlush(snapshot);
 			recorded = true;
 		}
 		return TrendResponse.from(snapshot, recorded);
 	}
 
-	/** 마지막 자동 신호의 관측 시작일과 새 신호의 관측 시작일이 28일 미만이면 중복으로 본다. */
-	private boolean recentlyRecorded(Integer menuId, String sourceKey, Instant newObservedAt) {
-		Boolean exists = jdbc.queryForObject(
-				"select exists (select 1 from menu_signals where menu_id = ? and source_key = ? and observed_at > ?)",
-				Boolean.class, menuId, sourceKey, java.sql.Timestamp.from(newObservedAt.minus(DEDUP_WINDOW)));
-		return Boolean.TRUE.equals(exists);
+	/**
+	 * 마지막 자동 신호의 관측 시작일과 새 신호의 관측 시작일이 28일 미만이면 중복으로 본다.
+	 * 신호 테이블이 아니라 스냅숏에 남긴 기록을 보므로 운영자가 신호를 지워도 다시 쌓이지 않는다.
+	 */
+	private static boolean recentlyRecorded(MenuTrendSnapshot snapshot, Instant newObservedAt) {
+		Instant last = snapshot.getLastSignalObservedAt();
+		return last != null && newObservedAt.isBefore(last.plus(DEDUP_WINDOW));
 	}
 
 	static String note(TrendEvaluation e) {
-		String tail = e.riseRatio() == null ? "직전 4주 검색 없음" : String.format(Locale.ROOT, "%.1f배", e.riseRatio());
+		String tail = e.riseRatio() == null ? "직전 4주 검색 없음" : truncate1(e.riseRatio()) + "배";
 		return String.format(Locale.ROOT, "네이버 검색어 트렌드 %s~%s: 최근 1주 평균 %.1f, 직전 4주 평균 %.1f (%s)",
 				e.recentStart(), e.end(), e.recentAvg(), e.baselineAvg(), tail);
+	}
+
+	/** 소수 첫째 자리까지 버림. 1.96을 2.0으로 올려 임계값과 어긋나 보이지 않게 한다. */
+	static String truncate1(double value) {
+		return BigDecimal.valueOf(value).setScale(1, RoundingMode.DOWN).toPlainString();
 	}
 
 	public Optional<TrendResponse> latest(Integer menuId) {

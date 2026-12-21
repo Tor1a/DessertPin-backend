@@ -2,7 +2,7 @@ package com.dessertpin.trend;
 
 public class TrendSourceException extends RuntimeException {
 
-	public enum Reason { UNAVAILABLE, RATE_LIMITED, FAILED }
+	public enum Reason { UNAVAILABLE, RATE_LIMITED, AUTH_FAILED, FAILED }
 
 	private final Reason reason;
 

@@ -41,8 +41,9 @@ public class TrendRefreshJob {
 		}
 		try {
 			TrendRunSummary s = runOnce();
-			log.info("검색 추이 예약 작업 완료: 대상 {}, 조회 {}, 신호 {}, 실패 {}, 건너뜀 {}, 한도 초과로 중단 {}", s.targets(),
-					s.refreshed(), s.signalsRecorded(), s.failed(), s.skipped(), s.stoppedByRateLimit());
+			log.info("검색 추이 예약 작업 완료: 대상 {}, 조회 {}, 신호 {}, 실패 {}, 건너뜀 {}, 한도 초과로 중단 {}, 키 오류로 중단 {}",
+					s.targets(), s.refreshed(), s.signalsRecorded(), s.failed(), s.skipped(), s.stoppedByRateLimit(),
+					s.stoppedByAuthFailure());
 		}
 		catch (RuntimeException e) {
 			log.warn("검색 추이 예약 작업 실패: {}", e.getClass().getSimpleName());
@@ -51,14 +52,18 @@ public class TrendRefreshJob {
 
 	public TrendRunSummary runOnce() {
 		if (!source.available()) {
-			return new TrendRunSummary(0, 0, 0, 0, true, false);
+			return new TrendRunSummary(0, 0, 0, 0, true, false, false);
 		}
 		List<Integer> ids = menus.findAllByStatusInOrderByIdAsc(TARGET_STATUSES).stream().map(Menu::getId).toList();
 		int refreshed = 0;
 		int signals = 0;
 		int failed = 0;
 		boolean stopped = false;
+		boolean authStopped = false;
 		for (int i = 0; i < ids.size(); i++) {
+			if (Thread.currentThread().isInterrupted()) {
+				break;
+			}
 			if (i > 0 && !pause()) {
 				break;
 			}
@@ -77,13 +82,18 @@ public class TrendRefreshJob {
 					stopped = true;
 					break;
 				}
+				if (e.reason() == Reason.AUTH_FAILED) {
+					authStopped = true;
+					log.warn("검색 추이 실행 중단: reason={} (API 키를 확인하세요)", e.reason());
+					break;
+				}
 			}
 			catch (RuntimeException e) { // 조회 중 삭제된 메뉴 등. 키·응답 본문이 섞일 수 있어 메시지는 남기지 않는다.
 				failed++;
 				log.warn("검색 추이 갱신 실패: menuId={}, type={}", id, e.getClass().getSimpleName());
 			}
 		}
-		return new TrendRunSummary(ids.size(), refreshed, signals, failed, false, stopped);
+		return new TrendRunSummary(ids.size(), refreshed, signals, failed, false, stopped, authStopped);
 	}
 
 	/** 메뉴 사이에 잠시 쉰다. 인터럽트되면 false. */

@@ -1,7 +1,9 @@
 package com.dessertpin.trend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
@@ -23,6 +25,12 @@ class TrendRefreshJobTest extends IntegrationTest {
 
 	@Autowired
 	TrendRefreshJob job;
+
+	@Autowired
+	TrendService service;
+
+	@Autowired
+	MenuRepository menus;
 
 	@Autowired
 	JdbcTemplate jdbc;
@@ -109,6 +117,21 @@ class TrendRefreshJobTest extends IntegrationTest {
 	}
 
 	@Test
+	void 키가_틀리면_그날_실행을_멈춘다() {
+		menu("a", "CANDIDATE");
+		menu("b", "CANDIDATE");
+		stub.failFor("a-이름", Reason.AUTH_FAILED);
+
+		TrendRunSummary summary = job.runOnce();
+
+		assertThat(stub.calls()).hasSize(1);
+		assertThat(summary.stoppedByAuthFailure()).isTrue();
+		assertThat(summary.stoppedByRateLimit()).isFalse();
+		assertThat(summary.refreshed()).isZero();
+		assertThat(summary.failed()).isEqualTo(1);
+	}
+
+	@Test
 	void 키가_없으면_건너뛴다() {
 		menu("a", "CANDIDATE");
 		stub.setAvailable(false);
@@ -142,7 +165,7 @@ class TrendRefreshJobTest extends IntegrationTest {
 
 		TrendRunSummary summary = job.runOnce();
 
-		assertThat(summary).isEqualTo(new TrendRunSummary(0, 0, 0, 0, false, false));
+		assertThat(summary).isEqualTo(new TrendRunSummary(0, 0, 0, 0, false, false, false));
 		assertThat(stub.calls()).isEmpty();
 	}
 
@@ -159,6 +182,39 @@ class TrendRefreshJobTest extends IntegrationTest {
 		assertThat(summary.refreshed()).isEqualTo(1);
 		assertThat(summary.failed()).isEqualTo(1);
 		assertThat(snapshotCount(first)).isEqualTo(1);
+	}
+
+	@Test
+	void 예약이_켜져_있으면_scheduled가_한_번_실행한다() {
+		menu("a", "CANDIDATE");
+		TrendRefreshJob enabled = new TrendRefreshJob(service, stub, menus, new TrendScheduleProperties(true, 0));
+
+		enabled.scheduled();
+
+		assertThat(stub.calls()).hasSize(1);
+	}
+
+	@Test
+	void 예약_실행_중_예외는_scheduled_밖으로_나가지_않는다() {
+		SearchTrendSource broken = new SearchTrendSource() {
+			@Override
+			public String key() {
+				return "naver-datalab";
+			}
+
+			@Override
+			public boolean available() {
+				throw new IllegalStateException("예기치 못한 오류(테스트)");
+			}
+
+			@Override
+			public List<DailyRatio> fetch(List<String> keywords, LocalDate start, LocalDate end) {
+				throw new IllegalStateException("호출되면 안 됨");
+			}
+		};
+		TrendRefreshJob enabled = new TrendRefreshJob(service, broken, menus, new TrendScheduleProperties(true, 0));
+
+		assertThatCode(enabled::scheduled).doesNotThrowAnyException();
 	}
 
 	@Test

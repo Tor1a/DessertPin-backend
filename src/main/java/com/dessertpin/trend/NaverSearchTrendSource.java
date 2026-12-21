@@ -8,7 +8,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -90,7 +89,11 @@ public class NaverSearchTrendSource implements SearchTrendSource {
 		} catch (RestClientResponseException e) {
 			// 응답 본문·요청 헤더는 메시지에 넣지 않는다(키 노출 방지). 상태 코드만 적는다.
 			int status = e.getStatusCode().value();
-			Reason reason = status == HttpStatus.TOO_MANY_REQUESTS.value() ? Reason.RATE_LIMITED : Reason.FAILED;
+			Reason reason = switch (status) {
+				case 429 -> Reason.RATE_LIMITED;
+				case 401, 403 -> Reason.AUTH_FAILED;
+				default -> Reason.FAILED;
+			};
 			throw new TrendSourceException(reason, "네이버 검색 추이 조회 실패: status=" + status);
 		} catch (Exception e) {
 			// 연결 실패와 응답 해석 실패(잘못된 날짜, 빠진 필드 등)를 모두 FAILED로 돌려준다.

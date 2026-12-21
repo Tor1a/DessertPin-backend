@@ -11,5 +11,6 @@ CREATE TABLE menu_trend_snapshots (
   is_rising BOOLEAN NOT NULL,
   weekly_averages DOUBLE PRECISION[] NOT NULL, -- 8개, 오래된 주부터
   keywords TEXT[] NOT NULL,
+  last_signal_observed_at TIMESTAMPTZ,      -- 마지막 자동 신호의 관측 시각. 신호가 지워져도 중복 판단에 쓴다
   PRIMARY KEY (menu_id, source)
 );
