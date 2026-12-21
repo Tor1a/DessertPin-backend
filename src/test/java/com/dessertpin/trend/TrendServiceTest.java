@@ -211,6 +211,32 @@ class TrendServiceTest extends IntegrationTest {
 	}
 
 	@Test
+	void 급상승이_이어지고_매일_조회해도_신호는_28일째에_두_번째가_생긴다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY, 10, 40));
+		service.refresh(id);
+		for (int day = 1; day <= 27; day++) {
+			clock.advance(Duration.ofDays(1));
+			stub.willReturn(series(YESTERDAY.plusDays(day), 10, 40));
+			assertThat(service.refresh(id).signalRecorded()).as("day %d", day).isFalse();
+			assertThat(signalCount(id)).as("day %d", day).isEqualTo(1);
+		}
+		clock.advance(Duration.ofDays(1));
+		stub.willReturn(series(YESTERDAY.plusDays(28), 10, 40));
+		assertThat(service.refresh(id).signalRecorded()).isTrue();
+		assertThat(signalCount(id)).isEqualTo(2);
+	}
+
+	@Test
+	void 한국_날짜_기준으로_기간을_정한다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		clock.set(Instant.parse("2026-12-20T16:00:00Z")); // 서울 12-21 01:00
+		service.refresh(id);
+		assertThat(stub.calls().get(0).start()).isEqualTo(LocalDate.of(2026, 10, 26));
+		assertThat(stub.calls().get(0).end()).isEqualTo(LocalDate.of(2026, 12, 20));
+	}
+
+	@Test
 	void 날짜가_29일_뒤에는_다시_기록한다() {
 		int id = menu("두쫀쿠", "dujjonku");
 		stub.willReturn(series(YESTERDAY, 10, 40));

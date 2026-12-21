@@ -87,18 +87,20 @@ public class TrendService {
 		snapshots.saveAndFlush(snapshot);
 
 		boolean recorded = false;
-		if (e.rising() && !recentlyRecorded(menuId, key, now)) {
+		Instant observedAt = e.recentStart().atStartOfDay(SEOUL).toInstant();
+		if (e.rising() && !recentlyRecorded(menuId, key, observedAt)) {
 			signalService.add(menuId, new CreateSignalRequest(SignalType.EXTERNAL_DEMAND, key, EVIDENCE_URL,
-					note(e), e.recentStart().atStartOfDay(SEOUL).toInstant()));
+					note(e), observedAt));
 			recorded = true;
 		}
 		return TrendResponse.from(snapshot, recorded);
 	}
 
-	private boolean recentlyRecorded(Integer menuId, String sourceKey, Instant now) {
+	/** 마지막 자동 신호의 관측 시작일과 새 신호의 관측 시작일이 28일 미만이면 중복으로 본다. */
+	private boolean recentlyRecorded(Integer menuId, String sourceKey, Instant newObservedAt) {
 		Boolean exists = jdbc.queryForObject(
-				"select exists (select 1 from menu_signals where menu_id = ? and source_key = ? and observed_at >= ?)",
-				Boolean.class, menuId, sourceKey, java.sql.Timestamp.from(now.minus(DEDUP_WINDOW)));
+				"select exists (select 1 from menu_signals where menu_id = ? and source_key = ? and observed_at > ?)",
+				Boolean.class, menuId, sourceKey, java.sql.Timestamp.from(newObservedAt.minus(DEDUP_WINDOW)));
 		return Boolean.TRUE.equals(exists);
 	}
 
