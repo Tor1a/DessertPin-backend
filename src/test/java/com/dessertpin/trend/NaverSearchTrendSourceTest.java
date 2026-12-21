@@ -22,6 +22,8 @@ import org.springframework.web.client.RestClient;
 
 class NaverSearchTrendSourceTest {
 
+	// 실제 서비스는 JSON 본문을 text/plain으로 내려 준다.
+	static final MediaType NAVER_TYPE = MediaType.parseMediaType("text/plain;charset=UTF-8");
 	static final String URL = "http://naver.test/search-trend/v1/search";
 	static final String CLIENT_ID = "test-id-value";
 	static final String CLIENT_SECRET = "test-secret-value";
@@ -53,7 +55,7 @@ class NaverSearchTrendSourceTest {
 				{"startDate":"2026-10-26","endDate":"2026-12-20","timeUnit":"date",
 				 "keywordGroups":[{"groupName":"두쫀쿠","keywords":["두쫀쿠","두바이쫀득쿠키"]}]}
 				""", true))
-			.andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
+			.andRespond(withSuccess("{\"results\":[]}", NAVER_TYPE));
 
 		source.fetch(List.of("두쫀쿠", "두바이쫀득쿠키"), START, END);
 
@@ -66,7 +68,7 @@ class NaverSearchTrendSourceTest {
 			.andExpect(content().json("""
 				{"keywordGroups":[{"groupName":"a","keywords":["a","b","c","d","e"]}]}
 				"""))
-			.andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
+			.andRespond(withSuccess("{\"results\":[]}", NAVER_TYPE));
 
 		source.fetch(List.of("a", "b", "c", "d", "e", "f", "g"), START, END);
 
@@ -75,7 +77,7 @@ class NaverSearchTrendSourceTest {
 
 	@Test
 	void 응답의_날짜별_값을_돌려준다() {
-		server.expect(requestTo(URL)).andRespond(withSuccess(RESPONSE, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(URL)).andRespond(withSuccess(RESPONSE, NAVER_TYPE));
 
 		List<DailyRatio> result = source.fetch(List.of("두쫀쿠"), START, END);
 
@@ -86,11 +88,30 @@ class NaverSearchTrendSourceTest {
 	}
 
 	@Test
+	void 응답이_text_plain이어도_해석한다() {
+		server.expect(requestTo(URL)).andRespond(withSuccess("""
+			{"startDate":"2026-10-26","endDate":"2026-12-20","timeUnit":"date",
+			 "results":[{"title":"두바이 쫀득 쿠키","keywords":["두쫀쿠","두바이쫀득쿠키"],"data":[
+			  {"period":"2026-10-26","ratio":15.51246}]}]}
+			""", NAVER_TYPE));
+
+		assertThat(source.fetch(List.of("두쫀쿠"), START, END))
+			.containsExactly(new DailyRatio(LocalDate.of(2026, 10, 26), 15.51246));
+	}
+
+	@Test
+	void 응답이_application_json이어도_해석한다() {
+		server.expect(requestTo(URL)).andRespond(withSuccess(RESPONSE, MediaType.APPLICATION_JSON));
+
+		assertThat(source.fetch(List.of("두쫀쿠"), START, END)).hasSize(3);
+	}
+
+	@Test
 	void 응답이_뒤섞여_있어도_날짜_오름차순이다() {
 		server.expect(requestTo(URL)).andRespond(withSuccess("""
 			{"results":[{"title":"t","keywords":["t"],"data":[
 			 {"period":"2026-10-29","ratio":3.0},{"period":"2026-10-26","ratio":1.0}]}]}
-			""", MediaType.APPLICATION_JSON));
+			""", NAVER_TYPE));
 
 		List<DailyRatio> result = source.fetch(List.of("t"), START, END);
 
@@ -100,7 +121,7 @@ class NaverSearchTrendSourceTest {
 
 	@Test
 	void results가_비면_빈_목록() {
-		server.expect(requestTo(URL)).andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo(URL)).andRespond(withSuccess("{\"results\":[]}", NAVER_TYPE));
 
 		assertThat(source.fetch(List.of("t"), START, END)).isEmpty();
 	}
@@ -108,7 +129,7 @@ class NaverSearchTrendSourceTest {
 	@Test
 	void data가_비면_빈_목록() {
 		server.expect(requestTo(URL)).andRespond(withSuccess(
-			"{\"results\":[{\"title\":\"t\",\"keywords\":[\"t\"],\"data\":[]}]}", MediaType.APPLICATION_JSON));
+			"{\"results\":[{\"title\":\"t\",\"keywords\":[\"t\"],\"data\":[]}]}", NAVER_TYPE));
 
 		assertThat(source.fetch(List.of("t"), START, END)).isEmpty();
 	}
@@ -186,7 +207,7 @@ class NaverSearchTrendSourceTest {
 	@Test
 	void 날짜_형식이_틀린_응답이면_FAILED() {
 		server.expect(requestTo(URL)).andRespond(withSuccess(
-			"{\"results\":[{\"data\":[{\"period\":\"2026-13-40\",\"ratio\":1.0}]}]}", MediaType.APPLICATION_JSON));
+			"{\"results\":[{\"data\":[{\"period\":\"2026-13-40\",\"ratio\":1.0}]}]}", NAVER_TYPE));
 
 		assertReason(TrendSourceException.Reason.FAILED);
 	}
@@ -194,14 +215,14 @@ class NaverSearchTrendSourceTest {
 	@Test
 	void period가_없는_응답이면_FAILED() {
 		server.expect(requestTo(URL)).andRespond(withSuccess(
-			"{\"results\":[{\"data\":[{\"ratio\":1.0}]}]}", MediaType.APPLICATION_JSON));
+			"{\"results\":[{\"data\":[{\"ratio\":1.0}]}]}", NAVER_TYPE));
 
 		assertReason(TrendSourceException.Reason.FAILED);
 	}
 
 	@Test
 	void results가_없는_응답이면_FAILED() {
-		server.expect(requestTo(URL)).andRespond(withSuccess("{\"startDate\":\"2026-10-26\"}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo(URL)).andRespond(withSuccess("{\"startDate\":\"2026-10-26\"}", NAVER_TYPE));
 
 		assertReason(TrendSourceException.Reason.FAILED);
 	}
@@ -227,7 +248,7 @@ class NaverSearchTrendSourceTest {
 			.andExpect(content().json("""
 				{"keywordGroups":[{"groupName":"a","keywords":["a","b","c","d","e"]}]}
 				""", false))
-			.andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
+			.andRespond(withSuccess("{\"results\":[]}", NAVER_TYPE));
 
 		source.fetch(java.util.Arrays.asList(null, " ", "a", "b", "", "c", "d", "e", "f"), START, END);
 

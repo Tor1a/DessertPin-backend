@@ -13,6 +13,8 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class NaverSearchTrendSource implements SearchTrendSource {
@@ -21,6 +23,10 @@ public class NaverSearchTrendSource implements SearchTrendSource {
 	static final int MAX_KEYWORDS = 5;
 	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
 	private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
+
+	private static final JsonMapper JSON = JsonMapper.builder()
+		.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+		.build();
 
 	private final RestClient client;
 	private final String clientId;
@@ -77,15 +83,16 @@ public class NaverSearchTrendSource implements SearchTrendSource {
 			"keywordGroups", List.of(Map.of("groupName", sent.get(0), "keywords", sent)));
 
 		try {
-			Response response = client.post()
+			// 실제 서비스는 JSON을 text/plain으로 내려 주므로 문자열로 받아 직접 해석한다.
+			String raw = client.post()
 				.uri("/search-trend/v1/search")
 				.header("X-NCP-APIGW-API-KEY-ID", clientId)
 				.header("X-NCP-APIGW-API-KEY", clientSecret)
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(body)
 				.retrieve()
-				.body(Response.class);
-			return toRatios(response);
+				.body(String.class);
+			return toRatios(raw == null || raw.isBlank() ? null : JSON.readValue(raw, Response.class));
 		} catch (RestClientResponseException e) {
 			// 응답 본문·요청 헤더는 메시지에 넣지 않는다(키 노출 방지). 상태 코드만 적는다.
 			int status = e.getStatusCode().value();

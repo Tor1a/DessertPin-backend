@@ -26,6 +26,7 @@ import com.dessertpin.survey.MenuNotTrackedException;
 import com.dessertpin.survey.StoreMenuNotFoundException;
 import com.dessertpin.survey.StoreNotSurveyableException;
 import com.dessertpin.trend.TrendSourceException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -188,6 +190,8 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(TrendSourceException.class)
 	ResponseEntity<ApiError> trendSource(TrendSourceException e) {
+		// 메시지에는 상태 코드나 예외 종류만 들어 있다(응답 본문·키 없음).
+		log.warn("검색 추이 조회 실패: reason={}, message={}", e.reason(), e.getMessage());
 		HttpStatus status;
 		ApiError body;
 		switch (e.reason()) {
