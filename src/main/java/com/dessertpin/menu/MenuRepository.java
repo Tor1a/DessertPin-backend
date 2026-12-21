@@ -31,4 +31,11 @@ public interface MenuRepository extends JpaRepository<Menu, Integer> {
 		order by m.trendingAt desc nulls last, m.id desc
 		""")
 	List<Menu> findPublicListedByStatus(@Param("status") MenuStatus status);
+
+	/** 이 매장이 판매 관계를 가진 메뉴(숨김·종료 포함). */
+	@Query("""
+		select m from Menu m
+		where m.id in (select sm.menuId from com.dessertpin.survey.StoreMenu sm where sm.storeId = :storeId)
+		""")
+	List<Menu> findAllSoldByStore(@Param("storeId") java.util.UUID storeId);
 }

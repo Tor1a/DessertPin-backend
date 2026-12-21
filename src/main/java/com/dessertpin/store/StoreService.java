@@ -3,13 +3,18 @@ package com.dessertpin.store;
 import com.dessertpin.area.Area;
 import com.dessertpin.area.AreaRepository;
 import com.dessertpin.area.UnknownAreaException;
+import com.dessertpin.menu.Menu;
+import com.dessertpin.menu.MenuRepository;
+import com.dessertpin.revalidate.PublicContentChangedEvent;
 import com.dessertpin.store.dto.CreateStoreRequest;
 import com.dessertpin.store.dto.UpdateStoreRequest;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +25,8 @@ public class StoreService {
 
 	private final StoreRepository repository;
 	private final AreaRepository areaRepository;
+	private final MenuRepository menuRepository;
+	private final ApplicationEventPublisher events;
 
 	@Transactional
 	public Store create(CreateStoreRequest request) {
@@ -44,6 +51,9 @@ public class StoreService {
 		if (patch.instagramHandle() != null) {
 			store.changeInstagramHandle(patch.instagramHandle().isEmpty() ? null : patch.instagramHandle());
 		}
+		boolean visibilityChanged = (patch.storeType() != null && patch.storeType() != store.getStoreType())
+				|| (patch.status() != null && patch.status() != store.getStatus())
+				|| (patch.published() != null && patch.published() != store.isPublished());
 		if (patch.storeType() != null) {
 			store.changeStoreType(patch.storeType());
 		}
@@ -59,7 +69,25 @@ public class StoreService {
 		if (patch.areaIds() != null) {
 			store.replaceAreas(resolveAreas(patch.areaIds()));
 		}
+		if (visibilityChanged) {
+			requestRevalidation(store);
+		}
 		return store;
+	}
+
+	/** 공개 여부에 영향을 주는 변경이면, 이 매장이 나오던 메뉴 페이지와 홈의 재생성을 요청한다. */
+	private void requestRevalidation(Store store) {
+		List<Menu> sold = menuRepository.findAllSoldByStore(store.getId());
+		if (sold.isEmpty()) {
+			return;
+		}
+		List<String> paths = new ArrayList<>(List.of("/"));
+		for (Menu menu : sold) {
+			if (menu.getStatus().hasPublicPage()) {
+				paths.add("/menus/" + menu.getSlug());
+			}
+		}
+		events.publishEvent(new PublicContentChangedEvent(paths));
 	}
 
 	public List<Store> findAll() {

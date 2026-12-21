@@ -5,6 +5,7 @@ import com.dessertpin.store.StoreStatus;
 import com.dessertpin.store.StoreType;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -20,7 +21,7 @@ public record UpdateStoreRequest(
 		CheckTier checkTier,
 		StoreStatus status,
 		Boolean published,
-		List<Integer> areaIds) {
+		List<@NotNull Integer> areaIds) {
 
 	public UpdateStoreRequest {
 		name = name == null ? null : name.strip();

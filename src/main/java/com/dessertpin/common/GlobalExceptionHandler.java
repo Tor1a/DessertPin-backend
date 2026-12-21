@@ -7,6 +7,13 @@ import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.store.StoreNotFoundException;
+import com.dessertpin.survey.CheckSessionConflictException;
+import com.dessertpin.survey.EvidenceRequiredException;
+import com.dessertpin.survey.EvidenceTooOldException;
+import com.dessertpin.survey.InvalidSurveyException;
+import com.dessertpin.survey.MenuNotTrackedException;
+import com.dessertpin.survey.StoreMenuNotFoundException;
+import com.dessertpin.survey.StoreNotSurveyableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -74,5 +81,40 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
 	ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", "요청 값의 형식이 올바르지 않습니다."));
+	}
+
+	@ExceptionHandler(StoreMenuNotFoundException.class)
+	ResponseEntity<ApiError> storeMenuNotFound(StoreMenuNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("STORE_MENU_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(StoreNotSurveyableException.class)
+	ResponseEntity<ApiError> storeNotSurveyable(StoreNotSurveyableException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("STORE_NOT_SURVEYABLE", e.getMessage()));
+	}
+
+	@ExceptionHandler(MenuNotTrackedException.class)
+	ResponseEntity<ApiError> menuNotTracked(MenuNotTrackedException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("MENU_NOT_TRACKED", e.getMessage()));
+	}
+
+	@ExceptionHandler(EvidenceRequiredException.class)
+	ResponseEntity<ApiError> evidenceRequired(EvidenceRequiredException e) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiError("EVIDENCE_REQUIRED", e.getMessage()));
+	}
+
+	@ExceptionHandler(EvidenceTooOldException.class)
+	ResponseEntity<ApiError> evidenceTooOld(EvidenceTooOldException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("EVIDENCE_TOO_OLD", e.getMessage()));
+	}
+
+	@ExceptionHandler(CheckSessionConflictException.class)
+	ResponseEntity<ApiError> checkSessionConflict(CheckSessionConflictException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("CHECK_SESSION_CONFLICT", e.getMessage()));
+	}
+
+	@ExceptionHandler(InvalidSurveyException.class)
+	ResponseEntity<ApiError> invalidSurvey(InvalidSurveyException e) {
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 }

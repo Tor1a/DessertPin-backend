@@ -11,9 +11,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.dessertpin.support.AdminLogin;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
+import com.dessertpin.support.MutableClock;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,12 +33,21 @@ class StoreApiTest extends IntegrationTest {
 	@Autowired
 	JdbcTemplate jdbc;
 
+	@Autowired
+	MutableClock clock;
+
 	AdminLogin admin;
 
 	@BeforeEach
 	void 준비() throws Exception {
 		DbCleaner.clean(jdbc);
+		clock.reset();
 		admin = AdminLogin.login(mvc);
+	}
+
+	@AfterEach
+	void 시계를_되돌린다() {
+		clock.reset();
 	}
 
 	static String storeJson(String extra) {
@@ -195,6 +207,18 @@ class StoreApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 상권_목록에_null이_있으면_400() throws Exception {
+		int a = createArea("sinjung");
+		for (String list : new String[] {"[null]", "[" + a + ",null]", "[null," + a + "]"}) {
+			createStore(storeJson(",\"areaIds\":" + list)).andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		}
+		String id = createStoreOk(storeJson(""));
+		patchStore(id, "{\"areaIds\":[" + a + ",null]}").andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+	}
+
+	@Test
 	void 없는_매장은_404_STORE_NOT_FOUND() throws Exception {
 		patchStore(UUID.randomUUID().toString(), "{\"published\":true}").andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("STORE_NOT_FOUND"));
@@ -208,8 +232,9 @@ class StoreApiTest extends IntegrationTest {
 
 	@Test
 	void 수정하면_updated_at이_바뀐다() throws Exception {
+		clock.set(Instant.parse("2026-12-21T01:00:00Z"));
 		String id = createStoreOk(storeJson(""));
-		Thread.sleep(20);
+		clock.advance(Duration.ofMinutes(5));
 		patchStore(id, "{\"name\":\"새 이름\"}").andExpect(status().isOk());
 		Instant created = jdbc.queryForObject("select created_at from stores where id = ?::uuid", Instant.class, id);
 		Instant updated = jdbc.queryForObject("select updated_at from stores where id = ?::uuid", Instant.class, id);

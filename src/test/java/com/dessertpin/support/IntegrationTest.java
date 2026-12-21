@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Import;
 		"dessertpin.revalidate.secret=test-revalidate-secret"
 })
 @AutoConfigureMockMvc
-@Import({ TestcontainersConfiguration.class, RevalidatorTestConfiguration.class })
+@Import({ TestcontainersConfiguration.class, RevalidatorTestConfiguration.class,
+		ClockTestConfiguration.class })
 public abstract class IntegrationTest {
 }
