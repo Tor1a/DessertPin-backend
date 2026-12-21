@@ -176,6 +176,57 @@ class NaverSearchTrendSourceTest {
 			});
 	}
 
+	@Test
+	void 날짜_형식이_틀린_응답이면_FAILED() {
+		server.expect(requestTo(URL)).andRespond(withSuccess(
+			"{\"results\":[{\"data\":[{\"period\":\"2026-13-40\",\"ratio\":1.0}]}]}", MediaType.APPLICATION_JSON));
+
+		assertReason(TrendSourceException.Reason.FAILED);
+	}
+
+	@Test
+	void period가_없는_응답이면_FAILED() {
+		server.expect(requestTo(URL)).andRespond(withSuccess(
+			"{\"results\":[{\"data\":[{\"ratio\":1.0}]}]}", MediaType.APPLICATION_JSON));
+
+		assertReason(TrendSourceException.Reason.FAILED);
+	}
+
+	@Test
+	void results가_없는_응답이면_FAILED() {
+		server.expect(requestTo(URL)).andRespond(withSuccess("{\"startDate\":\"2026-10-26\"}", MediaType.APPLICATION_JSON));
+
+		assertReason(TrendSourceException.Reason.FAILED);
+	}
+
+	@Test
+	void 본문이_빈_응답이면_FAILED() {
+		server.expect(requestTo(URL)).andRespond(withSuccess());
+
+		assertReason(TrendSourceException.Reason.FAILED);
+	}
+
+	@Test
+	void 검색어가_비면_요청_없이_IllegalArgumentException() {
+		assertThatThrownBy(() -> source.fetch(List.of(), START, END)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> source.fetch(java.util.Arrays.asList(null, " "), START, END))
+			.isInstanceOf(IllegalArgumentException.class);
+		server.verify();
+	}
+
+	@Test
+	void 빈_검색어와_null은_버리고_앞_5개를_보낸다() {
+		server.expect(requestTo(URL))
+			.andExpect(content().json("""
+				{"keywordGroups":[{"groupName":"a","keywords":["a","b","c","d","e"]}]}
+				""", false))
+			.andRespond(withSuccess("{\"results\":[]}", MediaType.APPLICATION_JSON));
+
+		source.fetch(java.util.Arrays.asList(null, " ", "a", "b", "", "c", "d", "e", "f"), START, END);
+
+		server.verify();
+	}
+
 	private void assertReason(TrendSourceException.Reason reason) {
 		assertThatThrownBy(() -> source.fetch(List.of("t"), START, END))
 			.isInstanceOfSatisfying(TrendSourceException.class, e -> assertThat(e.reason()).isEqualTo(reason));

@@ -64,16 +64,21 @@ public class NaverSearchTrendSource implements SearchTrendSource {
 		if (!available()) {
 			throw new TrendSourceException(Reason.UNAVAILABLE, "네이버 API 키가 설정되지 않았습니다");
 		}
-		List<String> sent = keywords.size() > MAX_KEYWORDS ? keywords.subList(0, MAX_KEYWORDS) : keywords;
+		List<String> sent = keywords.stream()
+			.filter(NaverSearchTrendSource::hasText)
+			.limit(MAX_KEYWORDS)
+			.toList();
+		if (sent.isEmpty()) {
+			throw new IllegalArgumentException("검색어가 비어 있습니다");
+		}
 		Map<String, Object> body = Map.of(
 			"startDate", start.toString(),
 			"endDate", end.toString(),
 			"timeUnit", "date",
 			"keywordGroups", List.of(Map.of("groupName", sent.get(0), "keywords", sent)));
 
-		Response response;
 		try {
-			response = client.post()
+			Response response = client.post()
 				.uri("/search-trend/v1/search")
 				.header("X-NCP-APIGW-API-KEY-ID", clientId)
 				.header("X-NCP-APIGW-API-KEY", clientSecret)
@@ -81,27 +86,28 @@ public class NaverSearchTrendSource implements SearchTrendSource {
 				.body(body)
 				.retrieve()
 				.body(Response.class);
+			return toRatios(response);
 		} catch (RestClientResponseException e) {
 			// 응답 본문·요청 헤더는 메시지에 넣지 않는다(키 노출 방지). 상태 코드만 적는다.
 			int status = e.getStatusCode().value();
 			Reason reason = status == HttpStatus.TOO_MANY_REQUESTS.value() ? Reason.RATE_LIMITED : Reason.FAILED;
 			throw new TrendSourceException(reason, "네이버 검색 추이 조회 실패: status=" + status);
 		} catch (Exception e) {
+			// 연결 실패와 응답 해석 실패(잘못된 날짜, 빠진 필드 등)를 모두 FAILED로 돌려준다.
 			throw new TrendSourceException(Reason.FAILED,
 				"네이버 검색 추이 조회 실패: " + e.getClass().getSimpleName());
 		}
-		return toRatios(response);
 	}
 
 	private static List<DailyRatio> toRatios(Response response) {
-		if (response == null || response.results() == null || response.results().isEmpty()) {
+		// 본문이 없거나 results 필드가 없으면 장애로 본다. 명시적인 빈 배열만 "검색 없음"이다.
+		if (response == null || response.results() == null) {
+			throw new IllegalStateException("응답에 results가 없습니다");
+		}
+		if (response.results().isEmpty() || response.results().get(0).data() == null) {
 			return List.of();
 		}
-		List<Datum> data = response.results().get(0).data();
-		if (data == null) {
-			return List.of();
-		}
-		return data.stream()
+		return response.results().get(0).data().stream()
 			.map(d -> new DailyRatio(LocalDate.parse(d.period()), d.ratio()))
 			.sorted(Comparator.comparing(DailyRatio::date))
 			.toList();
