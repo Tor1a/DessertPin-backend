@@ -36,3 +36,8 @@ dessertpin:
   revalidate:
     next-origin: ${NEXT_ORIGIN:http://localhost:3000}
     secret: ${REVALIDATE_SECRET}
+  trend:
+    naver:
+      base-url: ${NAVER_API_HUB_BASE_URL:https://naverapihub.apigw.ntruss.com}
+      client-id: ${NAVER_API_HUB_CLIENT_ID:}
+      client-secret: ${NAVER_API_HUB_CLIENT_SECRET:}
