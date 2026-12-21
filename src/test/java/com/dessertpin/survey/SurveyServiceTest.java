@@ -1,0 +1,475 @@
+package com.dessertpin.survey;
+
+import static com.dessertpin.survey.SurveyFixtures.count;
+import static com.dessertpin.survey.SurveyFixtures.entry;
+import static com.dessertpin.survey.SurveyFixtures.independentStore;
+import static com.dessertpin.survey.SurveyFixtures.menu;
+import static com.dessertpin.survey.SurveyFixtures.post;
+import static com.dessertpin.survey.SurveyFixtures.visit;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.dessertpin.support.DbCleaner;
+import com.dessertpin.support.IntegrationTest;
+import com.dessertpin.support.MutableClock;
+import com.dessertpin.support.RecordingPageRevalidator;
+import java.sql.Date;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class SurveyServiceTest extends IntegrationTest {
+
+	static final Instant T0 = Instant.parse("2026-12-21T03:00:00Z");
+
+	@Autowired
+	SurveyService service;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	@Autowired
+	RecordingPageRevalidator revalidator;
+
+	@Autowired
+	MutableClock clock;
+
+	UUID store;
+	int menu;
+
+	@BeforeEach
+	void 준비() {
+		DbCleaner.clean(jdbc);
+		revalidator.reset();
+		clock.set(T0);
+		store = independentStore(jdbc);
+		menu = menu(jdbc, "dujjonku", "TRENDING");
+	}
+
+	@AfterEach
+	void 시계를_되돌린다() {
+		clock.reset();
+	}
+
+	SurveyOutcome submit(CheckEntry... entries) {
+		return service.submit(store, UUID.randomUUID(), List.of(entries));
+	}
+
+	/** 새 조사 번호로 제출하고 시계를 1분 보낸다(조사 순서가 시각으로 구분되게). */
+	void found() {
+		submit(entry(menu, CheckResult.FOUND));
+		clock.advance(Duration.ofMinutes(1));
+	}
+
+	void notFound() {
+		submit(entry(menu, CheckResult.NOT_FOUND));
+		clock.advance(Duration.ofMinutes(1));
+	}
+
+	Map<String, Object> row() {
+		return jdbc.queryForMap("select * from store_menus where store_id = ? and menu_id = ?", store, menu);
+	}
+
+	void seedActive() {
+		submit(visit(menu));
+		clock.advance(Duration.ofMinutes(1));
+	}
+
+	@Test
+	void 판매_확인은_판매_관계를_만든다() {
+		SurveyOutcome outcome = submit(visit(menu));
+		assertThat(outcome).isEqualTo(new SurveyOutcome(false, 1));
+		Map<String, Object> r = row();
+		assertThat(r.get("is_active")).isEqualTo(true);
+		assertThat(r.get("last_verified_at")).isNotNull();
+		assertThat(r.get("published_at")).isNotNull();
+		assertThat(r.get("purchase_mode")).isEqualTo("UNKNOWN");
+		assertThat(r.get("source_type")).isEqualTo("VISIT");
+		assertThat(r.get("hidden_at")).isNull();
+		assertThat(r.get("display_name")).isNull();
+	}
+
+	@Test
+	void 첫_확인일은_한국_날짜다() {
+		clock.set(Instant.parse("2026-12-21T15:30:00Z"));
+		submit(visit(menu));
+		assertThat(((Date) row().get("first_seen_on")).toLocalDate()).isEqualTo(LocalDate.of(2026, 12, 22));
+	}
+
+	@Test
+	void 새_판매처에_근거가_없으면_EVIDENCE_REQUIRED() {
+		assertThatThrownBy(() -> submit(entry(menu, CheckResult.FOUND)))
+			.isInstanceOf(EvidenceRequiredException.class);
+		assertThat(count(jdbc, "store_menus")).isZero();
+	}
+
+	@Test
+	void 공개_게시물은_링크와_게시일이_필수다() {
+		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", null)))
+			.isInstanceOf(EvidenceRequiredException.class);
+		assertThatThrownBy(() -> submit(post(menu, null, T0.minus(Duration.ofDays(1)))))
+			.isInstanceOf(EvidenceRequiredException.class);
+		assertThat(count(jdbc, "store_menus")).isZero();
+	}
+
+	// 화면은 게시일을 한국 자정으로 보낸다. T0는 한국 시각 2026-12-21 12:00.
+	static Instant kstMidnight(String date) {
+		return LocalDate.parse(date).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
+	}
+
+	@Test
+	void 게시일이_31일_전이면_EVIDENCE_TOO_OLD() {
+		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", T0.minus(Duration.ofDays(31)))))
+			.isInstanceOf(EvidenceTooOldException.class);
+		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", kstMidnight("2026-11-20"))))
+			.isInstanceOf(EvidenceTooOldException.class);
+		assertThat(count(jdbc, "store_menus")).isZero();
+	}
+
+	@Test
+	void 게시일이_30일_전이면_등재된다() {
+		submit(post(menu, "https://x.com/p/1", T0.minus(Duration.ofDays(30))));
+		assertThat(row().get("source_type")).isEqualTo("PUBLIC_POST");
+		assertThat(row().get("source_url")).isEqualTo("https://x.com/p/1");
+	}
+
+	@Test
+	void 한국_자정으로_보낸_30일_전_게시일은_등재된다() {
+		submit(post(menu, "https://x.com/p/1", kstMidnight("2026-11-21")));
+		assertThat(row().get("source_type")).isEqualTo("PUBLIC_POST");
+	}
+
+	@Test
+	void 오늘_늦은_시각의_게시일은_받아들인다() {
+		submit(post(menu, "https://x.com/p/1", Instant.parse("2026-12-21T14:00:00Z")));
+		assertThat(row().get("source_type")).isEqualTo("PUBLIC_POST");
+	}
+
+	@Test
+	void 한국_날짜로_내일인_게시일은_VALIDATION_FAILED() {
+		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", kstMidnight("2026-12-22"))))
+			.isInstanceOf(InvalidSurveyException.class);
+	}
+
+	@Test
+	void 게시일이_미래면_VALIDATION_FAILED() {
+		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", T0.plus(Duration.ofDays(1)))))
+			.isInstanceOf(InvalidSurveyException.class);
+	}
+
+	@Test
+	void 두_번째_항목이_거부되면_첫_항목도_저장되지_않는다() {
+		int second = menu(jdbc, "tanghulu", "STEADY");
+		assertThatThrownBy(() -> submit(visit(menu), entry(second, CheckResult.FOUND)))
+			.isInstanceOf(EvidenceRequiredException.class);
+		assertThat(count(jdbc, "store_menus")).isZero();
+		assertThat(count(jdbc, "menu_checks")).isZero();
+		assertThat(jdbc.queryForObject("select last_checked_at from stores where id = ?", Instant.class, store))
+			.isNull();
+		assertThat(revalidator.calls()).isEmpty();
+	}
+
+	@Test
+	void 방문_확인은_링크_없이_등재된다() {
+		submit(visit(menu));
+		assertThat(row().get("source_type")).isEqualTo("VISIT");
+		assertThat(row().get("source_url")).isNull();
+	}
+
+	@Test
+	void 링크가_http가_아니면_VALIDATION_FAILED() {
+		assertThatThrownBy(() -> submit(post(menu, "javascript:alert(1)", T0)))
+			.isInstanceOf(InvalidSurveyException.class);
+		assertThat(count(jdbc, "store_menus")).isZero();
+		assertThat(count(jdbc, "menu_checks")).isZero();
+	}
+
+	@Test
+	void 다시_확인하면_확인일만_갱신한다() {
+		submit(post(menu, "https://x.com/p/1", T0.minus(Duration.ofDays(2))));
+		Map<String, Object> first = row();
+		clock.advance(Duration.ofHours(5));
+		submit(entry(menu, CheckResult.FOUND));
+		Map<String, Object> second = row();
+		assertThat(((java.sql.Timestamp) second.get("last_verified_at")).toInstant())
+			.isEqualTo(T0.plus(Duration.ofHours(5)));
+		assertThat(second.get("last_verified_at")).isNotEqualTo(first.get("last_verified_at"));
+		assertThat(second.get("first_seen_on")).isEqualTo(first.get("first_seen_on"));
+		assertThat(second.get("source_url")).isEqualTo(first.get("source_url"));
+		assertThat(second.get("published_at")).isEqualTo(first.get("published_at"));
+		assertThat(count(jdbc, "store_menus")).isEqualTo(1);
+	}
+
+	@Test
+	void 근거_미발견_한_번은_그대로_노출한다() {
+		seedActive();
+		notFound();
+		assertThat(row().get("hidden_at")).isNull();
+		assertThat(row().get("is_active")).isEqualTo(true);
+	}
+
+	@Test
+	void 근거_미발견_연속_두_번이면_STALE로_숨긴다() {
+		seedActive();
+		notFound();
+		notFound();
+		assertThat(row().get("hidden_reason")).isEqualTo("STALE");
+		assertThat(row().get("hidden_at")).isNotNull();
+		assertThat(row().get("is_active")).isEqualTo(true);
+	}
+
+	@Test
+	void 판단_불가는_연속_횟수에_영향을_주지_않는다() {
+		seedActive();
+		notFound();
+		submit(entry(menu, CheckResult.INCONCLUSIVE));
+		clock.advance(Duration.ofMinutes(1));
+		notFound();
+		assertThat(row().get("hidden_reason")).isEqualTo("STALE");
+	}
+
+	@Test
+	void 판매_확인이_끼면_연속이_끊긴다() {
+		seedActive();
+		notFound();
+		found();
+		notFound();
+		assertThat(row().get("hidden_at")).isNull();
+	}
+
+	@Test
+	void STALE로_숨긴_판매처는_판매_확인으로_다시_올라온다() {
+		seedActive();
+		notFound();
+		notFound();
+		assertThat(row().get("hidden_reason")).isEqualTo("STALE");
+		submit(entry(menu, CheckResult.FOUND));
+		assertThat(row().get("hidden_at")).isNull();
+		assertThat(row().get("hidden_reason")).isNull();
+		assertThat(row().get("is_active")).isEqualTo(true);
+	}
+
+	@Test
+	void 운영자가_내린_판매처는_판매_확인에도_숨김을_유지한다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN'");
+		Instant before = ((java.sql.Timestamp) row().get("last_verified_at")).toInstant();
+		submit(entry(menu, CheckResult.FOUND));
+		assertThat(row().get("hidden_reason")).isEqualTo("ADMIN");
+		assertThat(row().get("hidden_at")).isNotNull();
+		assertThat(((java.sql.Timestamp) row().get("last_verified_at")).toInstant()).isAfter(before);
+	}
+
+	@Test
+	void 운영자가_내린_판매처는_근거_미발견에도_STALE로_바뀌지_않는다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN'");
+		notFound();
+		notFound();
+		notFound();
+		assertThat(row().get("hidden_reason")).isEqualTo("ADMIN");
+	}
+
+	@Test
+	void 판매_종료는_즉시_비활성으로_바꾼다() {
+		seedActive();
+		submit(entry(menu, CheckResult.ENDED));
+		assertThat(row().get("is_active")).isEqualTo(false);
+	}
+
+	@Test
+	void 종료한_판매처는_근거와_함께_되살린다() {
+		seedActive();
+		submit(entry(menu, CheckResult.ENDED));
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'STALE', ends_on = ?",
+			Date.valueOf(LocalDate.of(2026, 12, 20)));
+		Object firstSeen = row().get("first_seen_on");
+		clock.advance(Duration.ofDays(3));
+		submit(post(menu, "https://x.com/p/9", clock.instant().minus(Duration.ofDays(1))));
+		Map<String, Object> r = row();
+		assertThat(r.get("is_active")).isEqualTo(true);
+		assertThat(r.get("hidden_at")).isNull();
+		assertThat(r.get("hidden_reason")).isNull();
+		assertThat(r.get("ends_on")).isNull();
+		assertThat(r.get("source_type")).isEqualTo("PUBLIC_POST");
+		assertThat(r.get("source_url")).isEqualTo("https://x.com/p/9");
+		assertThat(((java.sql.Timestamp) r.get("published_at")).toInstant()).isEqualTo(clock.instant());
+		assertThat(((java.sql.Timestamp) r.get("last_verified_at")).toInstant()).isEqualTo(clock.instant());
+		assertThat(r.get("first_seen_on")).isEqualTo(firstSeen);
+	}
+
+	@Test
+	void 운영자가_내린_판매처는_종료_후_되살려도_숨김을_유지한다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN'");
+		submit(entry(menu, CheckResult.ENDED));
+		clock.advance(Duration.ofMinutes(1));
+		submit(post(menu, "https://x.com/p/9", clock.instant().minus(Duration.ofDays(1))));
+		Map<String, Object> r = row();
+		assertThat(r.get("is_active")).isEqualTo(true);
+		assertThat(r.get("hidden_reason")).isEqualTo("ADMIN");
+		assertThat(r.get("hidden_at")).isNotNull();
+		assertThat(r.get("source_url")).isEqualTo("https://x.com/p/9");
+		assertThat(((java.sql.Timestamp) r.get("last_verified_at")).toInstant()).isEqualTo(clock.instant());
+	}
+
+	@Test
+	void STALE로_숨긴_판매처도_종료하면_비활성이고_숨김_사유가_남는다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'STALE'");
+		submit(entry(menu, CheckResult.ENDED));
+		assertThat(row().get("is_active")).isEqualTo(false);
+		assertThat(row().get("hidden_reason")).isEqualTo("STALE");
+	}
+
+	@Test
+	void 운영자가_내린_판매처도_종료하면_비활성이고_숨김_사유가_남는다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN'");
+		submit(entry(menu, CheckResult.ENDED));
+		assertThat(row().get("is_active")).isEqualTo(false);
+		assertThat(row().get("hidden_reason")).isEqualTo("ADMIN");
+	}
+
+	@Test
+	void 종료한_판매처를_근거_없이_되살리면_EVIDENCE_REQUIRED() {
+		seedActive();
+		submit(entry(menu, CheckResult.ENDED));
+		assertThatThrownBy(() -> submit(entry(menu, CheckResult.FOUND)))
+			.isInstanceOf(EvidenceRequiredException.class);
+		assertThat(row().get("is_active")).isEqualTo(false);
+	}
+
+	@Test
+	void 판매_관계가_없는_근거_미발견은_기록만_남긴다() {
+		submit(entry(menu, CheckResult.NOT_FOUND));
+		assertThat(count(jdbc, "store_menus")).isZero();
+		assertThat(count(jdbc, "menu_checks")).isEqualTo(1);
+	}
+
+	@Test
+	void 같은_조사를_두_번_제출하면_한_번만_기록한다() {
+		UUID session = UUID.randomUUID();
+		List<CheckEntry> entries = List.of(visit(menu));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(false, 1));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0));
+		assertThat(count(jdbc, "menu_checks")).isEqualTo(1);
+		assertThat(count(jdbc, "store_menus")).isEqualTo(1);
+	}
+
+	@Test
+	void 같은_근거_미발견_조사를_두_번_제출해도_숨기지_않는다() {
+		seedActive();
+		UUID session = UUID.randomUUID();
+		List<CheckEntry> entries = List.of(entry(menu, CheckResult.NOT_FOUND));
+		service.submit(store, session, entries);
+		clock.advance(Duration.ofMinutes(1));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0));
+		assertThat(row().get("hidden_at")).isNull();
+		assertThat(count(jdbc, "menu_checks")).isEqualTo(2);
+	}
+
+	@Test
+	void 다른_매장의_조사_번호를_쓰면_CHECK_SESSION_CONFLICT() {
+		UUID session = UUID.randomUUID();
+		service.submit(store, session, List.of(visit(menu)));
+		UUID other = independentStore(jdbc);
+		assertThatThrownBy(() -> service.submit(other, session, List.of(visit(menu))))
+			.isInstanceOf(CheckSessionConflictException.class);
+		assertThat(count(jdbc, "menu_checks")).isEqualTo(1);
+	}
+
+	@Test
+	void 없는_매장은_STORE_NOT_FOUND() {
+		assertThatThrownBy(() -> service.submit(UUID.randomUUID(), UUID.randomUUID(), List.of(visit(menu))))
+			.isInstanceOf(com.dessertpin.store.StoreNotFoundException.class);
+	}
+
+	@Test
+	void 개인_매장이_아니면_STORE_NOT_SURVEYABLE() {
+		UUID unknown = SurveyFixtures.store(jdbc, "UNKNOWN", "ACTIVE");
+		UUID closed = SurveyFixtures.store(jdbc, "INDEPENDENT", "CLOSED");
+		assertThatThrownBy(() -> service.submit(unknown, UUID.randomUUID(), List.of(visit(menu))))
+			.isInstanceOf(StoreNotSurveyableException.class);
+		assertThatThrownBy(() -> service.submit(closed, UUID.randomUUID(), List.of(visit(menu))))
+			.isInstanceOf(StoreNotSurveyableException.class);
+		assertThat(count(jdbc, "menu_checks")).isZero();
+	}
+
+	@Test
+	void 보관된_메뉴가_섞이면_전체를_거부한다() {
+		int archived = menu(jdbc, "old", "ARCHIVED");
+		assertThatThrownBy(() -> submit(visit(menu), visit(archived)))
+			.isInstanceOf(MenuNotTrackedException.class);
+		assertThat(count(jdbc, "menu_checks")).isZero();
+		assertThat(count(jdbc, "store_menus")).isZero();
+		assertThat(jdbc.queryForObject("select last_checked_at from stores where id = ?", Object.class, store))
+			.isNull();
+	}
+
+	@Test
+	void 없는_메뉴는_MENU_NOT_TRACKED() {
+		assertThatThrownBy(() -> submit(visit(9999))).isInstanceOf(MenuNotTrackedException.class);
+	}
+
+	@Test
+	void 후보_메뉴도_조사할_수_있다() {
+		int candidate = menu(jdbc, "cand", "CANDIDATE");
+		submit(visit(candidate));
+		assertThat(count(jdbc, "store_menus")).isEqualTo(1);
+	}
+
+	@Test
+	void 같은_메뉴가_두_번_있으면_VALIDATION_FAILED() {
+		assertThatThrownBy(() -> submit(visit(menu), entry(menu, CheckResult.NOT_FOUND)))
+			.isInstanceOf(InvalidSurveyException.class);
+		assertThat(count(jdbc, "menu_checks")).isZero();
+	}
+
+	@Test
+	void 저장하면_매장의_조사일이_갱신된다() {
+		submit(entry(menu, CheckResult.INCONCLUSIVE));
+		Instant checked = jdbc.queryForObject("select last_checked_at from stores where id = ?", Instant.class,
+			store);
+		assertThat(checked).isEqualTo(T0);
+	}
+
+	@Test
+	void 판매_관계가_바뀌면_재생성을_한_번_요청한다() {
+		int second = menu(jdbc, "tanghulu", "STEADY");
+		submit(visit(menu), visit(second));
+		assertThat(revalidator.calls()).hasSize(1);
+		assertThat(revalidator.calls().get(0)).containsExactlyInAnyOrder("/", "/menus/dujjonku",
+			"/menus/tanghulu");
+	}
+
+	@Test
+	void 후보_메뉴의_페이지는_재생성_경로에_넣지_않는다() {
+		int candidate = menu(jdbc, "cand", "CANDIDATE");
+		submit(visit(menu), visit(candidate));
+		assertThat(revalidator.calls()).hasSize(1);
+		assertThat(revalidator.calls().get(0)).containsExactlyInAnyOrder("/", "/menus/dujjonku");
+	}
+
+	@Test
+	void 기록만_남긴_조사는_재생성을_요청하지_않는다() {
+		submit(entry(menu, CheckResult.INCONCLUSIVE));
+		assertThat(revalidator.calls()).isEmpty();
+	}
+
+	@Test
+	void 거부된_조사는_재생성을_요청하지_않는다() {
+		int archived = menu(jdbc, "old", "ARCHIVED");
+		assertThatThrownBy(() -> submit(visit(menu), visit(archived))).isInstanceOf(MenuNotTrackedException.class);
+		assertThat(revalidator.calls()).isEmpty();
+	}
+}

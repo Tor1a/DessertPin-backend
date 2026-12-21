@@ -1,0 +1,16 @@
+package com.dessertpin.support;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+// 테스트 사이에 모든 업무 테이블을 비운다. 새 테이블이 생기면 여기에 추가한다.
+public final class DbCleaner {
+
+	private DbCleaner() {
+	}
+
+	public static void clean(JdbcTemplate jdbc) {
+		jdbc.execute("TRUNCATE reports, arrival_alerts, search_events, menu_checks, store_menus, "
+			+ "menu_chain_notes, menu_signals, menu_terms, store_areas, stores, areas, menus "
+			+ "RESTART IDENTITY CASCADE");
+	}
+}
