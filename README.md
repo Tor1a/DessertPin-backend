@@ -36,6 +36,13 @@ htpasswd -bnBC 10 "" '내비밀번호' | tr -d ':\n'
 ADMIN_PASSWORD_HASH='$2y$10$....'
 ```
 
+선택 값(`.env.example`에 있다):
+
+| 환경 변수 | 설명 |
+|---|---|
+| `NAVER_API_HUB_CLIENT_ID`, `NAVER_API_HUB_CLIENT_SECRET` | 네이버 API HUB 검색어 트렌드 인증 정보. 비워 두면 서버는 정상 기동하고 검색 추이 조회만 꺼진다. |
+| `TREND_SCHEDULE_ENABLED` | 검색 추이 예약 작업 실행 여부. 기본 `true`. `false`면 예약 실행만 끈다. |
+
 **`.env`에는 실제 비밀값이 들어 있다. 다른 사람과 공유하거나 커밋하지 않는다.**
 
 서버는 dotenv를 쓰지 않는다. 실행 전에 셸에서 `.env`를 읽어 환경변수로 올린다.
@@ -81,6 +88,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/menus/{id}/terms`, `POST /api/admin/menus/{id}/terms` | 메뉴의 표기 변형·관련 브랜드 목록, 등록 |
 | `DELETE /api/admin/menus/{id}/terms/{termId}` | 표기 변형·관련 브랜드 삭제 |
 | `POST /api/admin/menus/{id}/signals`, `DELETE /api/admin/menus/{id}/signals/{signalId}` | 유행 판정 근거(신호) 기록, 삭제 |
+| `POST /api/admin/menus/{id}/trend/refresh` | 검색 추이를 지금 조회해 최신 결과를 저장하고 급상승이면 신호를 기록. 오류: 503 `TREND_SOURCE_UNAVAILABLE`(키 없음), 503 `TREND_RATE_LIMITED`(호출 한도 초과), 502 `TREND_SOURCE_FAILED`(조회 실패), 404 메뉴 없음 |
 | `DELETE /api/admin/menus/{id}` | 후보 메뉴 삭제(조사 기록·판매 관계·신호·표기 포함). 그 밖의 상태는 409 `MENU_NOT_DELETABLE` |
 | `GET /api/admin/areas`, `POST /api/admin/areas` | 상권 목록, 등록 |
 | `DELETE /api/admin/areas/{id}` | 빈 상권 삭제. 속한 매장이나 도착 알림 신청이 있으면 409 `AREA_IN_USE`. 검색 기록은 남기고 상권만 비운다 |
@@ -94,3 +102,10 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
 
 변경 요청에는 `X-XSRF-TOKEN` 헤더가 필요하다. 오류 응답은 `{code, message}` 형식이다.
+
+## 검색 추이
+
+- 매일 06:10(한국 시간)에 후보·유행 중 메뉴의 최근 56일 네이버 검색 추이를 메뉴 id 순으로 조회한다. 메뉴 하나가 실패해도 나머지는 계속하고, 호출 한도(429)를 넘으면 그날 실행을 멈춘다.
+- 급상승 규칙: 최근 7일 평균이 0보다 크고, 직전 28일 평균이 0이거나 그 2배 이상이면 급상승이다. 급상승이면 외부 수요 신호(출처 `naver-datalab`)를 기록하며, 같은 메뉴의 직전 자동 신호와 관측 시작일이 28일 미만이면 다시 기록하지 않는다. 자동 승격은 하지 않는다.
+- API 키가 없으면 서버는 정상 기동하고 예약 작업은 조용히 건너뛰며, 관리자 [지금 조회]는 키가 없다는 오류를 돌려준다.
+- 키는 네이버 클라우드 플랫폼 콘솔 → NAVER API HUB에서 발급한다.

@@ -16,6 +16,8 @@ public interface MenuRepository extends JpaRepository<Menu, Integer> {
 
 	List<Menu> findAllByOrderByIdDesc();
 
+	List<Menu> findAllByStatusInOrderByIdAsc(java.util.Collection<MenuStatus> statuses);
+
 	@Query("""
 		select m from Menu m
 		where m.status in (com.dessertpin.menu.MenuStatus.TRENDING,

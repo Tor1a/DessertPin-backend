@@ -21,6 +21,7 @@ public class StubSearchTrendSource implements SearchTrendSource {
 	private volatile List<DailyRatio> result = List.of();
 	private volatile Reason failure;
 	private volatile boolean available = true;
+	private volatile Runnable onFetch;
 
 	@Override
 	public String key() {
@@ -35,6 +36,11 @@ public class StubSearchTrendSource implements SearchTrendSource {
 	@Override
 	public List<DailyRatio> fetch(List<String> keywords, LocalDate start, LocalDate end) {
 		calls.add(new Call(List.copyOf(keywords), start, end));
+		Runnable hook = onFetch;
+		if (hook != null) {
+			onFetch = null; // 한 번만 실행
+			hook.run();
+		}
 		if (!available) {
 			throw new TrendSourceException(Reason.UNAVAILABLE, "키 없음(테스트)");
 		}
@@ -60,6 +66,11 @@ public class StubSearchTrendSource implements SearchTrendSource {
 		failingKeywords.put(keyword, reason);
 	}
 
+	/** 다음 조회 한 번이 시작될 때 실행할 동작(조회 중 데이터가 바뀌는 경우를 흉내 낸다). */
+	public void onFetch(Runnable action) {
+		this.onFetch = action;
+	}
+
 	public void setAvailable(boolean available) {
 		this.available = available;
 	}
@@ -74,5 +85,6 @@ public class StubSearchTrendSource implements SearchTrendSource {
 		result = List.of();
 		failure = null;
 		available = true;
+		onFetch = null;
 	}
 }

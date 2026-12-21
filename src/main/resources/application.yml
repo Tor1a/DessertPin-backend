@@ -37,6 +37,8 @@ dessertpin:
     next-origin: ${NEXT_ORIGIN:http://localhost:3000}
     secret: ${REVALIDATE_SECRET}
   trend:
+    schedule-enabled: ${TREND_SCHEDULE_ENABLED:true}
+    pause-millis: ${TREND_PAUSE_MILLIS:200}
     naver:
       base-url: ${NAVER_API_HUB_BASE_URL:https://naverapihub.apigw.ntruss.com}
       client-id: ${NAVER_API_HUB_CLIENT_ID:}
