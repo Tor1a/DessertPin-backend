@@ -1,9 +1,12 @@
 package com.dessertpin.common;
 
+import com.dessertpin.area.DuplicateAreaException;
+import com.dessertpin.area.UnknownAreaException;
 import com.dessertpin.menu.DuplicateMenuException;
 import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotFoundException;
+import com.dessertpin.store.StoreNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -11,6 +14,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -50,5 +54,25 @@ public class GlobalExceptionHandler {
 	ResponseEntity<ApiError> invalidTransition(InvalidStatusTransitionException e) {
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiError("INVALID_STATUS_TRANSITION", e.getMessage()));
+	}
+
+	@ExceptionHandler(DuplicateAreaException.class)
+	ResponseEntity<ApiError> duplicateArea(DuplicateAreaException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("DUPLICATE_AREA", e.getMessage()));
+	}
+
+	@ExceptionHandler(StoreNotFoundException.class)
+	ResponseEntity<ApiError> storeNotFound(StoreNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("STORE_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(UnknownAreaException.class)
+	ResponseEntity<ApiError> unknownArea(UnknownAreaException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", "요청 값의 형식이 올바르지 않습니다."));
 	}
 }
