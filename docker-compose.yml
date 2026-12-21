@@ -1,0 +1,17 @@
+# 프로젝트 이름을 고정한다. 폴더 이름이 바뀌어도 같은 컨테이너와 볼륨을 쓴다.
+name: dessertpin
+
+services:
+  db:
+    image: postgres:17
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: dessertpin
+      POSTGRES_USER: dessertpin
+      POSTGRES_PASSWORD: dessertpin # 로컬 전용 값
+    volumes:
+      - dessertpin-pgdata:/var/lib/postgresql/data
+
+volumes:
+  dessertpin-pgdata:
