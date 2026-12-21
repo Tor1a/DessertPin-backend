@@ -69,6 +69,9 @@ public class Store {
 	@Column(name = "is_published", nullable = false)
 	private boolean published = false;
 
+	@Column(name = "first_published_at")
+	private Instant firstPublishedAt;
+
 	@CreatedDate
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -123,8 +126,16 @@ public class Store {
 		this.status = status;
 	}
 
-	public void changePublished(boolean published) {
+	/** 처음 공개한 시각은 한 번만 남기고 이후에는 지우거나 덮어쓰지 않는다. */
+	public void changePublished(boolean published, Instant now) {
 		this.published = published;
+		if (published && firstPublishedAt == null) {
+			firstPublishedAt = now;
+		}
+	}
+
+	public boolean isEverPublished() {
+		return firstPublishedAt != null;
 	}
 
 	public void replaceAreas(Set<Area> areas) {

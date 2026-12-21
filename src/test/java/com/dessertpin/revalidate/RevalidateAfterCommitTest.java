@@ -8,6 +8,7 @@ import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.support.DbCleaner;
+import com.dessertpin.support.Signals;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.RecordingPageRevalidator;
 import java.util.List;
@@ -41,6 +42,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 	@Test
 	void 상태_변경이_커밋되면_홈과_메뉴_경로를_한_번_보낸다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, m.getId());
 		service.changeStatus(m.getId(), MenuStatus.TRENDING);
 		assertThat(revalidator.calls()).containsExactly(List.of("/", "/menus/dujjonku"));
 	}
@@ -62,6 +64,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 	@Test
 	void 바깥_트랜잭션이_롤백되면_보내지_않는다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, m.getId());
 		new TransactionTemplate(txManager).executeWithoutResult(status -> {
 			service.changeStatus(m.getId(), MenuStatus.TRENDING);
 			status.setRollbackOnly();
@@ -74,6 +77,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 	@Test
 	void 재생성_호출이_실패해도_상태_변경은_저장돼_있다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, m.getId());
 		revalidator.failOnCall(true);
 		service.changeStatus(m.getId(), MenuStatus.TRENDING);
 		assertThat(revalidator.calls()).hasSize(1);

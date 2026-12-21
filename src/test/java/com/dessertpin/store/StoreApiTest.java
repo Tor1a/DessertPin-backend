@@ -171,6 +171,23 @@ class StoreApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 공개한_적이_있는지_알려주고_첫_공개_시각은_바뀌지_않는다() throws Exception {
+		String id = createStoreOk(storeJson(""));
+		patchStore(id, "{\"storeType\":\"INDEPENDENT\"}").andExpect(jsonPath("$.everPublished").value(false));
+		Instant first = Instant.parse("2026-03-01T00:00:00Z");
+		clock.set(first);
+		patchStore(id, "{\"published\":true}").andExpect(jsonPath("$.everPublished").value(true));
+		Instant stored = jdbc.queryForObject("select first_published_at from stores where id = ?::uuid",
+				java.sql.Timestamp.class, id).toInstant();
+		assertThat(stored).isEqualTo(first);
+		patchStore(id, "{\"published\":false}").andExpect(jsonPath("$.everPublished").value(true));
+		clock.advance(Duration.ofDays(2));
+		patchStore(id, "{\"published\":true}").andExpect(jsonPath("$.everPublished").value(true));
+		assertThat(jdbc.queryForObject("select first_published_at from stores where id = ?::uuid",
+				java.sql.Timestamp.class, id).toInstant()).isEqualTo(stored);
+	}
+
+	@Test
 	void 보내지_않은_필드는_그대로다() throws Exception {
 		int a = createArea("sinjung");
 		String id = createStoreOk(storeJson(",\"instagramHandle\":\"cafe\",\"areaIds\":[" + a + "]"));

@@ -1,14 +1,17 @@
 package com.dessertpin.menu;
 
+import com.dessertpin.menu.dto.AdminMenuDetailResponse;
 import com.dessertpin.menu.dto.AdminMenuResponse;
 import com.dessertpin.menu.dto.ChangeStatusRequest;
 import com.dessertpin.menu.dto.CreateMenuRequest;
+import com.dessertpin.menu.dto.UpdateMenuRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +35,11 @@ public class AdminMenuController {
 				.body(service.findAll().stream().map(AdminMenuResponse::from).toList());
 	}
 
+	@GetMapping("/{id}")
+	ResponseEntity<AdminMenuDetailResponse> detail(@PathVariable Integer id) {
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(service.detail(id));
+	}
+
 	@PostMapping
 	ResponseEntity<AdminMenuResponse> create(@Valid @RequestBody CreateMenuRequest request) {
 		Menu menu = service.create(request.name(), request.slug());
@@ -42,6 +50,18 @@ public class AdminMenuController {
 	ResponseEntity<AdminMenuResponse> changeStatus(@PathVariable Integer id,
 			@Valid @RequestBody ChangeStatusRequest request) {
 		Menu menu = service.changeStatus(id, request.status());
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(AdminMenuResponse.from(menu));
+	}
+
+	@DeleteMapping("/{id}")
+	ResponseEntity<Void> delete(@PathVariable Integer id) {
+		service.delete(id);
+		return ResponseEntity.noContent().header(HttpHeaders.CACHE_CONTROL, NO_STORE).build();
+	}
+
+	@PatchMapping("/{id}")
+	ResponseEntity<AdminMenuResponse> update(@PathVariable Integer id, @Valid @RequestBody UpdateMenuRequest request) {
+		Menu menu = service.update(id, request);
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(AdminMenuResponse.from(menu));
 	}
 }

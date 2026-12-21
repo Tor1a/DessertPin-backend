@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dessertpin.support.DbCleaner;
+import com.dessertpin.support.Signals;
 import com.dessertpin.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ class MenuServiceTest extends IntegrationTest {
 	@Test
 	void TRENDING으로_올리면_공개되고_trendingAt이_찍힌다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, m.getId());
 		service.changeStatus(m.getId(), MenuStatus.TRENDING);
 		assertThat(service.findPublicListed()).extracting(Menu::getSlug).containsExactly("dujjonku");
 		assertThat(service.findPublicBySlug("dujjonku").orElseThrow().getTrendingAt()).isNotNull();
@@ -45,6 +47,7 @@ class MenuServiceTest extends IntegrationTest {
 	@Test
 	void ARCHIVED는_목록에_없지만_페이지는_남는다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, m.getId());
 		service.changeStatus(m.getId(), MenuStatus.TRENDING);
 		service.changeStatus(m.getId(), MenuStatus.FADING);
 		service.changeStatus(m.getId(), MenuStatus.ARCHIVED);
@@ -85,6 +88,7 @@ class MenuServiceTest extends IntegrationTest {
 		Menu f = service.create("시듦", "f");
 		service.create("후보", "c");
 		for (Menu m : new Menu[] {t, s, f}) {
+			Signals.qualify(jdbc, m.getId());
 			service.changeStatus(m.getId(), MenuStatus.TRENDING);
 		}
 		service.changeStatus(s.getId(), MenuStatus.STEADY);
@@ -103,6 +107,8 @@ class MenuServiceTest extends IntegrationTest {
 		Menu a = service.create("가", "a");
 		Menu b = service.create("나", "b");
 		// b를 먼저, a를 나중에 올린다. id 내림차순(b, a)과 달라야 trendingAt 정렬이 검증된다.
+		Signals.qualify(jdbc, a.getId());
+		Signals.qualify(jdbc, b.getId());
 		service.changeStatus(b.getId(), MenuStatus.TRENDING);
 		Thread.sleep(5);
 		service.changeStatus(a.getId(), MenuStatus.TRENDING);

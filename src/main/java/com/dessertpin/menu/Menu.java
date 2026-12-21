@@ -42,6 +42,9 @@ public class Menu {
 	@Column(name = "trending_at")
 	private Instant trendingAt;
 
+	@Column(name = "first_signal_at")
+	private Instant firstSignalAt;
+
 	@Column(name = "status_changed_at", nullable = false)
 	private Instant statusChangedAt;
 
@@ -64,5 +67,17 @@ public class Menu {
 		if (next == MenuStatus.TRENDING) {
 			this.trendingAt = now;
 		}
+	}
+
+	public void changeFirstSignalAt(Instant firstSignalAt) {
+		this.firstSignalAt = firstSignalAt;
+	}
+
+	public void rename(String name) {
+		this.name = name;
+	}
+
+	public void changeSlug(String slug) {
+		this.slug = slug;
 	}
 }
