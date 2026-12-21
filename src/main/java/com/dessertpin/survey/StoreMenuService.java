@@ -32,7 +32,7 @@ public class StoreMenuService {
 			sm.unhide();
 		}
 		Menu menu = menus.findById(sm.getMenuId()).orElseThrow();
-		events.publishEvent(new PublicContentChangedEvent(SurveyService.pathsOf(List.of(menu))));
+		events.publishEvent(PublicContentChangedEvent.forMenus(List.of(menu)));
 		return sm;
 	}
 }

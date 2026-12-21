@@ -151,11 +151,13 @@ public class StoreMenu {
 		this.active = false;
 	}
 
-	/** 종료했던 판매처를 새 근거와 함께 되살린다. first_seen_on은 그대로 둔다. */
+	/** 종료했던 판매처를 새 근거와 함께 되살린다. first_seen_on은 그대로 두고, 운영자가 내린(ADMIN) 숨김은 유지한다. */
 	public void revive(SourceType sourceType, String sourceUrl, Instant sourcePublishedAt, Instant now) {
 		this.active = true;
 		this.endsOn = null;
-		unhide();
+		if (hiddenReason == HiddenReason.STALE) {
+			unhide();
+		}
 		replaceEvidence(sourceType, sourceUrl, sourcePublishedAt);
 		this.lastVerifiedAt = now;
 		this.publishedAt = now;

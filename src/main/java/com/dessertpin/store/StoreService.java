@@ -8,7 +8,6 @@ import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
 import com.dessertpin.store.dto.CreateStoreRequest;
 import com.dessertpin.store.dto.UpdateStoreRequest;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -81,13 +80,7 @@ public class StoreService {
 		if (sold.isEmpty()) {
 			return;
 		}
-		List<String> paths = new ArrayList<>(List.of("/"));
-		for (Menu menu : sold) {
-			if (menu.getStatus().hasPublicPage()) {
-				paths.add("/menus/" + menu.getSlug());
-			}
-		}
-		events.publishEvent(new PublicContentChangedEvent(paths));
+		events.publishEvent(PublicContentChangedEvent.forMenus(sold));
 	}
 
 	public List<Store> findAll() {

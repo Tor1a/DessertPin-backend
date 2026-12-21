@@ -270,6 +270,39 @@ class SurveyServiceTest extends IntegrationTest {
 	}
 
 	@Test
+	void 운영자가_내린_판매처는_종료_후_되살려도_숨김을_유지한다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN'");
+		submit(entry(menu, CheckResult.ENDED));
+		clock.advance(Duration.ofMinutes(1));
+		submit(post(menu, "https://x.com/p/9", clock.instant().minus(Duration.ofDays(1))));
+		Map<String, Object> r = row();
+		assertThat(r.get("is_active")).isEqualTo(true);
+		assertThat(r.get("hidden_reason")).isEqualTo("ADMIN");
+		assertThat(r.get("hidden_at")).isNotNull();
+		assertThat(r.get("source_url")).isEqualTo("https://x.com/p/9");
+		assertThat(((java.sql.Timestamp) r.get("last_verified_at")).toInstant()).isEqualTo(clock.instant());
+	}
+
+	@Test
+	void STALE로_숨긴_판매처도_종료하면_비활성이고_숨김_사유가_남는다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'STALE'");
+		submit(entry(menu, CheckResult.ENDED));
+		assertThat(row().get("is_active")).isEqualTo(false);
+		assertThat(row().get("hidden_reason")).isEqualTo("STALE");
+	}
+
+	@Test
+	void 운영자가_내린_판매처도_종료하면_비활성이고_숨김_사유가_남는다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN'");
+		submit(entry(menu, CheckResult.ENDED));
+		assertThat(row().get("is_active")).isEqualTo(false);
+		assertThat(row().get("hidden_reason")).isEqualTo("ADMIN");
+	}
+
+	@Test
 	void 종료한_판매처를_근거_없이_되살리면_EVIDENCE_REQUIRED() {
 		seedActive();
 		submit(entry(menu, CheckResult.ENDED));

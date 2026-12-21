@@ -206,16 +206,6 @@ public class SurveyService {
 		if (changed.isEmpty()) {
 			return;
 		}
-		events.publishEvent(new PublicContentChangedEvent(pathsOf(changed)));
-	}
-
-	static List<String> pathsOf(Iterable<Menu> changed) {
-		List<String> paths = new ArrayList<>(List.of("/"));
-		for (Menu m : changed) {
-			if (m.getStatus().hasPublicPage()) {
-				paths.add("/menus/" + m.getSlug());
-			}
-		}
-		return paths;
+		events.publishEvent(PublicContentChangedEvent.forMenus(changed));
 	}
 }
