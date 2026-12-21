@@ -170,6 +170,19 @@ class SurveyApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 화면이_보내는_한국_자정_게시일을_그대로_저장한다() throws Exception {
+		UUID store = SurveyFixtures.independentStore(jdbc);
+		int menu = SurveyFixtures.menu(jdbc, "a", "TRENDING");
+		clock.set(Instant.parse("2026-12-21T03:00:00Z"));
+		String entry = "{\"menuId\":" + menu + ",\"result\":\"FOUND\",\"sourceType\":\"PUBLIC_POST\","
+				+ "\"sourceUrl\":\"https://x.com/p/1\",\"sourcePublishedAt\":\"2026-11-21T00:00:00+09:00\"}";
+		submit(store, UUID.randomUUID(), entry).andExpect(status().isOk());
+		Instant stored = jdbc.queryForObject("select source_published_at from store_menus where store_id = ?",
+				Instant.class, store);
+		assertThat(stored).isEqualTo(Instant.parse("2026-11-20T15:00:00Z"));
+	}
+
+	@Test
 	void 같은_조사를_다시_보내면_alreadyRecorded가_true다() throws Exception {
 		UUID store = SurveyFixtures.independentStore(jdbc);
 		int menu = SurveyFixtures.menu(jdbc, "a", "TRENDING");

@@ -17,6 +17,7 @@ import java.sql.Date;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -120,9 +121,16 @@ class SurveyServiceTest extends IntegrationTest {
 		assertThat(count(jdbc, "store_menus")).isZero();
 	}
 
+	// 화면은 게시일을 한국 자정으로 보낸다. T0는 한국 시각 2026-12-21 12:00.
+	static Instant kstMidnight(String date) {
+		return LocalDate.parse(date).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant();
+	}
+
 	@Test
 	void 게시일이_31일_전이면_EVIDENCE_TOO_OLD() {
 		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", T0.minus(Duration.ofDays(31)))))
+			.isInstanceOf(EvidenceTooOldException.class);
+		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", kstMidnight("2026-11-20"))))
 			.isInstanceOf(EvidenceTooOldException.class);
 		assertThat(count(jdbc, "store_menus")).isZero();
 	}
@@ -135,9 +143,39 @@ class SurveyServiceTest extends IntegrationTest {
 	}
 
 	@Test
+	void 한국_자정으로_보낸_30일_전_게시일은_등재된다() {
+		submit(post(menu, "https://x.com/p/1", kstMidnight("2026-11-21")));
+		assertThat(row().get("source_type")).isEqualTo("PUBLIC_POST");
+	}
+
+	@Test
+	void 오늘_늦은_시각의_게시일은_받아들인다() {
+		submit(post(menu, "https://x.com/p/1", Instant.parse("2026-12-21T14:00:00Z")));
+		assertThat(row().get("source_type")).isEqualTo("PUBLIC_POST");
+	}
+
+	@Test
+	void 한국_날짜로_내일인_게시일은_VALIDATION_FAILED() {
+		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", kstMidnight("2026-12-22"))))
+			.isInstanceOf(InvalidSurveyException.class);
+	}
+
+	@Test
 	void 게시일이_미래면_VALIDATION_FAILED() {
 		assertThatThrownBy(() -> submit(post(menu, "https://x.com/p/1", T0.plus(Duration.ofDays(1)))))
 			.isInstanceOf(InvalidSurveyException.class);
+	}
+
+	@Test
+	void 두_번째_항목이_거부되면_첫_항목도_저장되지_않는다() {
+		int second = menu(jdbc, "tanghulu", "STEADY");
+		assertThatThrownBy(() -> submit(visit(menu), entry(second, CheckResult.FOUND)))
+			.isInstanceOf(EvidenceRequiredException.class);
+		assertThat(count(jdbc, "store_menus")).isZero();
+		assertThat(count(jdbc, "menu_checks")).isZero();
+		assertThat(jdbc.queryForObject("select last_checked_at from stores where id = ?", Instant.class, store))
+			.isNull();
+		assertThat(revalidator.calls()).isEmpty();
 	}
 
 	@Test

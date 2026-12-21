@@ -75,4 +75,11 @@ class AreaApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 		create(SINJUNG.replace("sinjung", "Bad_Slug")).andExpect(status().isBadRequest());
 	}
+
+	@Test
+	void 이름은_공백을_뺀_80자까지_허용하고_81자는_400() throws Exception {
+		create(SINJUNG.replace("신정", "가".repeat(80))).andExpect(status().isCreated());
+		create(SINJUNG.replace("sinjung", "other").replace("신정", "가".repeat(81)))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+	}
 }

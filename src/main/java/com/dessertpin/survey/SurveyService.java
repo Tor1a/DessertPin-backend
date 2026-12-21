@@ -8,7 +8,6 @@ import com.dessertpin.store.Store;
 import com.dessertpin.store.StoreNotFoundException;
 import com.dessertpin.store.StoreRepository;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -180,10 +179,13 @@ public class SurveyService {
 			if (url == null || publishedAt == null) {
 				throw new EvidenceRequiredException(entry.menuId());
 			}
-			if (publishedAt.isAfter(now)) {
+			// 게시물이 올라온 날(한국 날짜)로 견준다. 화면은 게시일을 한국 자정으로 보낸다.
+			LocalDate postDay = publishedAt.atZone(KST).toLocalDate();
+			LocalDate today = now.atZone(KST).toLocalDate();
+			if (postDay.isAfter(today)) {
 				throw new InvalidSurveyException("근거 게시일이 미래입니다: " + entry.menuId());
 			}
-			if (checkAge && publishedAt.isBefore(now.minus(Duration.ofDays(ListingPolicy.EVIDENCE_MAX_AGE_DAYS)))) {
+			if (checkAge && postDay.isBefore(today.minusDays(ListingPolicy.EVIDENCE_MAX_AGE_DAYS))) {
 				throw new EvidenceTooOldException(entry.menuId());
 			}
 		}
