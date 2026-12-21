@@ -158,6 +158,24 @@ class SurveyApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 조사_표의_판매처에_구매_방식과_판매_조건이_나온다() throws Exception {
+		UUID store = SurveyFixtures.independentStore(jdbc);
+		int a = SurveyFixtures.menu(jdbc, "a", "TRENDING");
+		int b = SurveyFixtures.menu(jdbc, "b", "TRENDING");
+		submit(store, UUID.randomUUID(), "{\"menuId\":" + a
+				+ ",\"result\":\"FOUND\",\"sourceType\":\"VISIT\",\"purchaseMode\":\"RESERVATION\","
+				+ "\"saleNote\":\" 금·토만 \"}," + visit(b)).andExpect(status().isOk());
+		survey("").andExpect(jsonPath("$.stores[0].listings[?(@.menuId==" + a + ")].purchaseMode")
+				.value(Matchers.contains("RESERVATION")))
+				.andExpect(jsonPath("$.stores[0].listings[?(@.menuId==" + a + ")].saleNote")
+						.value(Matchers.contains("금·토만")))
+				.andExpect(jsonPath("$.stores[0].listings[?(@.menuId==" + b + ")].purchaseMode")
+						.value(Matchers.contains("UNKNOWN")))
+				.andExpect(jsonPath("$.stores[0].listings[?(@.menuId==" + b + ")].saleNote")
+						.value(Matchers.contains(Matchers.nullValue())));
+	}
+
+	@Test
 	void 가장_최근_조사만_보여준다() throws Exception {
 		UUID store = SurveyFixtures.independentStore(jdbc);
 		int menu = SurveyFixtures.menu(jdbc, "a", "TRENDING");

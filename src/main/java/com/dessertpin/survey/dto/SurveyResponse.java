@@ -2,6 +2,7 @@ package com.dessertpin.survey.dto;
 
 import com.dessertpin.survey.CheckResult;
 import com.dessertpin.survey.HiddenReason;
+import com.dessertpin.survey.PurchaseMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,6 @@ public record SurveyResponse(List<MenuColumn> menus, List<StoreRow> stores) {
 	}
 
 	public record Listing(UUID storeMenuId, int menuId, boolean active, HiddenReason hiddenReason,
-			Instant lastVerifiedAt) {
+			Instant lastVerifiedAt, PurchaseMode purchaseMode, String saleNote) {
 	}
 }

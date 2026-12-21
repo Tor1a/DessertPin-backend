@@ -98,6 +98,107 @@ class SurveyServiceTest extends IntegrationTest {
 		assertThat(r.get("display_name")).isNull();
 	}
 
+	CheckEntry visitWith(PurchaseMode mode, String note) {
+		return new CheckEntry(menu, CheckResult.FOUND, SourceType.VISIT, null, null, mode, note);
+	}
+
+	CheckEntry recheckWith(PurchaseMode mode, String note) {
+		return new CheckEntry(menu, CheckResult.FOUND, null, null, null, mode, note);
+	}
+
+	@Test
+	void 새_판매처에_구매_방식과_판매_조건을_저장한다_조건은_다듬는다() {
+		submit(visitWith(PurchaseMode.RESERVATION, "  금·토만  "));
+		assertThat(row().get("purchase_mode")).isEqualTo("RESERVATION");
+		assertThat(row().get("sale_note")).isEqualTo("금·토만");
+	}
+
+	@Test
+	void 새_판매처에_빈_판매_조건은_null이다() {
+		submit(visitWith(null, "   "));
+		assertThat(row().get("purchase_mode")).isEqualTo("UNKNOWN");
+		assertThat(row().get("sale_note")).isNull();
+	}
+
+	@Test
+	void 보이는_판매처에_구매_방식과_판매_조건을_바꾼다() {
+		seedActive();
+		submit(recheckWith(PurchaseMode.DELIVERY_ONLY, " 택배만 "));
+		assertThat(row().get("purchase_mode")).isEqualTo("DELIVERY_ONLY");
+		assertThat(row().get("sale_note")).isEqualTo("택배만");
+	}
+
+	@Test
+	void 값이_없으면_구매_방식과_판매_조건을_그대로_둔다() {
+		submit(visitWith(PurchaseMode.WALK_IN, "금·토만"));
+		clock.advance(Duration.ofMinutes(1));
+		submit(recheckWith(null, null));
+		assertThat(row().get("purchase_mode")).isEqualTo("WALK_IN");
+		assertThat(row().get("sale_note")).isEqualTo("금·토만");
+	}
+
+	@Test
+	void 빈_문자열_판매_조건은_지운다() {
+		submit(visitWith(PurchaseMode.WALK_IN, "금·토만"));
+		clock.advance(Duration.ofMinutes(1));
+		submit(recheckWith(null, "  "));
+		assertThat(row().get("sale_note")).isNull();
+		assertThat(row().get("purchase_mode")).isEqualTo("WALK_IN");
+	}
+
+	@Test
+	void STALE로_숨긴_판매처도_확인하면서_구매_방식을_바꾼다() {
+		submit(visitWith(PurchaseMode.WALK_IN, "예전"));
+		clock.advance(Duration.ofMinutes(1));
+		notFound();
+		notFound();
+		assertThat(row().get("hidden_reason")).isEqualTo("STALE");
+		submit(recheckWith(PurchaseMode.RESERVATION, "새 조건"));
+		assertThat(row().get("hidden_reason")).isNull();
+		assertThat(row().get("purchase_mode")).isEqualTo("RESERVATION");
+		assertThat(row().get("sale_note")).isEqualTo("새 조건");
+	}
+
+	@Test
+	void 운영자가_내린_판매처도_확인하면서_구매_방식을_바꾼다() {
+		seedActive();
+		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN'");
+		submit(recheckWith(PurchaseMode.RESERVATION, "예약만"));
+		assertThat(row().get("hidden_reason")).isEqualTo("ADMIN");
+		assertThat(row().get("purchase_mode")).isEqualTo("RESERVATION");
+		assertThat(row().get("sale_note")).isEqualTo("예약만");
+	}
+
+	@Test
+	void 되살릴_때_구매_방식과_판매_조건을_바꾸고_없으면_그대로_둔다() {
+		submit(visitWith(PurchaseMode.WALK_IN, "옛 조건"));
+		clock.advance(Duration.ofMinutes(1));
+		submit(entry(menu, CheckResult.ENDED));
+		clock.advance(Duration.ofMinutes(1));
+		submit(visitWith(null, null));
+		assertThat(row().get("is_active")).isEqualTo(true);
+		assertThat(row().get("purchase_mode")).isEqualTo("WALK_IN");
+		assertThat(row().get("sale_note")).isEqualTo("옛 조건");
+		clock.advance(Duration.ofMinutes(1));
+		submit(entry(menu, CheckResult.ENDED));
+		clock.advance(Duration.ofMinutes(1));
+		submit(visitWith(PurchaseMode.DELIVERY_ONLY, " "));
+		assertThat(row().get("purchase_mode")).isEqualTo("DELIVERY_ONLY");
+		assertThat(row().get("sale_note")).isNull();
+	}
+
+	@Test
+	void 판매_확인이_아니면_구매_방식과_판매_조건을_무시한다() {
+		seedActive();
+		jdbc.update("update store_menus set purchase_mode = 'WALK_IN', sale_note = '원래'");
+		for (CheckResult result : List.of(CheckResult.NOT_FOUND, CheckResult.INCONCLUSIVE, CheckResult.ENDED)) {
+			submit(new CheckEntry(menu, result, null, null, null, PurchaseMode.DELIVERY_ONLY, "바뀌면 안 됨"));
+			clock.advance(Duration.ofMinutes(1));
+			assertThat(row().get("purchase_mode")).isEqualTo("WALK_IN");
+			assertThat(row().get("sale_note")).isEqualTo("원래");
+		}
+	}
+
 	@Test
 	void 첫_확인일은_한국_날짜다() {
 		clock.set(Instant.parse("2026-12-21T15:30:00Z"));

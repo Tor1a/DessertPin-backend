@@ -101,7 +101,7 @@ public class StoreMenu {
 		sm.sourceUrl = sourceUrl;
 		sm.sourcePublishedAt = sourcePublishedAt;
 		sm.purchaseMode = purchaseMode != null ? purchaseMode : PurchaseMode.UNKNOWN;
-		sm.saleNote = saleNote;
+		sm.saleNote = normalizeNote(saleNote);
 		sm.firstSeenOn = today;
 		sm.lastVerifiedAt = now;
 		sm.publishedAt = now;
@@ -128,8 +128,16 @@ public class StoreMenu {
 			this.purchaseMode = purchaseMode;
 		}
 		if (saleNote != null) {
-			this.saleNote = saleNote;
+			this.saleNote = normalizeNote(saleNote);
 		}
+	}
+
+	/** 앞뒤 공백을 걷어내고, 비어 있으면 없는 값(null)으로 본다. */
+	private static String normalizeNote(String note) {
+		if (note == null || note.isBlank()) {
+			return null;
+		}
+		return note.strip();
 	}
 
 	public void hideStale(Instant now) {
