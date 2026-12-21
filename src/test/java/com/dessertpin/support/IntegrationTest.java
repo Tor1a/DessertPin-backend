@@ -12,6 +12,6 @@ import org.springframework.context.annotation.Import;
 })
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, RevalidatorTestConfiguration.class,
-		ClockTestConfiguration.class })
+		ClockTestConfiguration.class, SearchTrendTestConfiguration.class })
 public abstract class IntegrationTest {
 }

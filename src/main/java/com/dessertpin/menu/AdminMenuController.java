@@ -5,6 +5,7 @@ import com.dessertpin.menu.dto.AdminMenuResponse;
 import com.dessertpin.menu.dto.ChangeStatusRequest;
 import com.dessertpin.menu.dto.CreateMenuRequest;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
+import com.dessertpin.trend.TrendService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ public class AdminMenuController {
 	private static final String NO_STORE = "private, no-store";
 
 	private final MenuService service;
+	private final TrendService trendService;
 
 	@GetMapping
 	ResponseEntity<List<AdminMenuResponse>> list() {
@@ -37,7 +39,7 @@ public class AdminMenuController {
 
 	@GetMapping("/{id}")
 	ResponseEntity<AdminMenuDetailResponse> detail(@PathVariable Integer id) {
-		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(service.detail(id));
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(service.detail(id).withTrend(trendService.latest(id).orElse(null)));
 	}
 
 	@PostMapping

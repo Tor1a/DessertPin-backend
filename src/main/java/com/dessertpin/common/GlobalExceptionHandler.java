@@ -25,6 +25,8 @@ import com.dessertpin.survey.InvalidSurveyException;
 import com.dessertpin.survey.MenuNotTrackedException;
 import com.dessertpin.survey.StoreMenuNotFoundException;
 import com.dessertpin.survey.StoreNotSurveyableException;
+import com.dessertpin.trend.TrendSourceException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -182,5 +184,26 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(AreaInUseException.class)
 	ResponseEntity<ApiError> areaInUse(AreaInUseException e) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("AREA_IN_USE", e.getMessage()));
+	}
+
+	@ExceptionHandler(TrendSourceException.class)
+	ResponseEntity<ApiError> trendSource(TrendSourceException e) {
+		HttpStatus status;
+		ApiError body;
+		switch (e.reason()) {
+			case UNAVAILABLE -> {
+				status = HttpStatus.SERVICE_UNAVAILABLE;
+				body = new ApiError("TREND_SOURCE_UNAVAILABLE", "검색 추이 API 키가 설정되지 않았습니다.");
+			}
+			case RATE_LIMITED -> {
+				status = HttpStatus.SERVICE_UNAVAILABLE;
+				body = new ApiError("TREND_RATE_LIMITED", "검색 추이 호출 한도를 넘었습니다. 내일 다시 시도하세요.");
+			}
+			default -> {
+				status = HttpStatus.BAD_GATEWAY;
+				body = new ApiError("TREND_SOURCE_FAILED", "검색 추이를 가져오지 못했습니다. 잠시 뒤 다시 시도하세요.");
+			}
+		}
+		return ResponseEntity.status(status).header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(body);
 	}
 }
