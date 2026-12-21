@@ -45,7 +45,8 @@ public class SurveyQueryService {
 		Map<UUID, List<Listing>> listings = new HashMap<>();
 		for (StoreMenu sm : repository.findDefaultListings(ids)) {
 			listings.computeIfAbsent(sm.getStoreId(), k -> new ArrayList<>()).add(new Listing(sm.getId(),
-					sm.getMenuId(), sm.isActive(), sm.getHiddenReason(), sm.getLastVerifiedAt()));
+					sm.getMenuId(), sm.isActive(), sm.getHiddenReason(), sm.getLastVerifiedAt(), sm.getPurchaseMode(),
+					sm.getSaleNote()));
 		}
 
 		// 미조사 매장(등록 순)이 먼저, 그다음 조사 기한이 이른 순. 정렬은 안정적이라 같은 기한은 등록 순을 지킨다.
