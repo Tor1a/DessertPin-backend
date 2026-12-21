@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.dessertpin.support.AdminLogin;
 import com.dessertpin.support.DbCleaner;
+import com.dessertpin.support.Signals;
 import com.dessertpin.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,6 +123,7 @@ class MenuApiTest extends IntegrationTest {
 	@Test
 	void TRENDING으로_바꾸면_공개_목록에_나온다() throws Exception {
 		int id = createOk("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, id);
 		changeStatus(id, "{\"status\":\"TRENDING\"}")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("TRENDING"))
@@ -172,6 +174,7 @@ class MenuApiTest extends IntegrationTest {
 	@Test
 	void 공개_응답에_id와_시각이_없다() throws Exception {
 		int id = createOk("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, id);
 		changeStatus(id, "{\"status\":\"TRENDING\"}").andExpect(status().isOk());
 		mvc.perform(get("/api/public/menus"))
 				.andExpect(jsonPath("$[0].id").doesNotExist())
@@ -190,6 +193,7 @@ class MenuApiTest extends IntegrationTest {
 		int archived = createOk("보관", "archived-one");
 		createOk("후보", "candidate-one");
 		for (int id : new int[] {trending, steady, fading, archived}) {
+			Signals.qualify(jdbc, id);
 			changeStatus(id, "{\"status\":\"TRENDING\"}").andExpect(status().isOk());
 		}
 		changeStatus(steady, "{\"status\":\"STEADY\"}").andExpect(status().isOk());

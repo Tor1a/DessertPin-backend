@@ -1,5 +1,6 @@
 package com.dessertpin.menu;
 
+import com.dessertpin.menu.dto.AdminMenuDetailResponse;
 import com.dessertpin.menu.dto.AdminMenuResponse;
 import com.dessertpin.menu.dto.ChangeStatusRequest;
 import com.dessertpin.menu.dto.CreateMenuRequest;
@@ -31,6 +32,11 @@ public class AdminMenuController {
 	ResponseEntity<List<AdminMenuResponse>> list() {
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE)
 				.body(service.findAll().stream().map(AdminMenuResponse::from).toList());
+	}
+
+	@GetMapping("/{id}")
+	ResponseEntity<AdminMenuDetailResponse> detail(@PathVariable Integer id) {
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(service.detail(id));
 	}
 
 	@PostMapping

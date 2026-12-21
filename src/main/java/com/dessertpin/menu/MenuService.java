@@ -5,7 +5,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
+import com.dessertpin.menu.dto.AdminMenuDetailResponse;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
+import com.dessertpin.signal.InsufficientSignalsException;
+import com.dessertpin.signal.MenuSignal;
+import com.dessertpin.signal.MenuSignalRepository;
+import com.dessertpin.signal.PromotionRule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +25,7 @@ public class MenuService {
 	private final MenuRepository repository;
 	private final MenuTermRepository terms;
 	private final MenuTermService termService;
+	private final MenuSignalRepository signals;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 
@@ -102,9 +108,22 @@ public class MenuService {
 	@Transactional
 	public Menu changeStatus(Integer id, MenuStatus next) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
+		if (menu.getStatus() == MenuStatus.CANDIDATE && next == MenuStatus.TRENDING) {
+			List<MenuSignal> all = signals.findAllByMenuId(id);
+			if (!PromotionRule.promotable(all)) {
+				throw new InsufficientSignalsException(PromotionRule.qualifiedTypes(all));
+			}
+		}
 		menu.changeStatus(next, Instant.now(clock));
 		events.publishEvent(new PublicContentChangedEvent(List.of("/", "/menus/" + menu.getSlug())));
 		return menu;
+	}
+
+	/** 메뉴, 표기, 신호를 쿼리 하나씩으로 읽는다. */
+	public AdminMenuDetailResponse detail(Integer id) {
+		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
+		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
+				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id));
 	}
 
 	public List<Menu> findAll() {

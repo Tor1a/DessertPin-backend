@@ -10,6 +10,9 @@ import com.dessertpin.menu.TermNotFoundException;
 import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotFoundException;
+import com.dessertpin.signal.InsufficientSignalsException;
+import com.dessertpin.signal.InvalidSignalException;
+import com.dessertpin.signal.SignalNotFoundException;
 import com.dessertpin.store.StoreNotFoundException;
 import com.dessertpin.survey.CheckSessionConflictException;
 import com.dessertpin.survey.EvidenceRequiredException;
@@ -139,6 +142,21 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(InvalidTermException.class)
 	ResponseEntity<ApiError> invalidTerm(InvalidTermException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(InsufficientSignalsException.class)
+	ResponseEntity<ApiError> insufficientSignals(InsufficientSignalsException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("INSUFFICIENT_SIGNALS", e.getMessage()));
+	}
+
+	@ExceptionHandler(SignalNotFoundException.class)
+	ResponseEntity<ApiError> signalNotFound(SignalNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("SIGNAL_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(InvalidSignalException.class)
+	ResponseEntity<ApiError> invalidSignal(InvalidSignalException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 }
