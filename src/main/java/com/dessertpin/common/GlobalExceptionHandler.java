@@ -3,6 +3,10 @@ package com.dessertpin.common;
 import com.dessertpin.area.DuplicateAreaException;
 import com.dessertpin.area.UnknownAreaException;
 import com.dessertpin.menu.DuplicateMenuException;
+import com.dessertpin.menu.DuplicateTermException;
+import com.dessertpin.menu.InvalidTermException;
+import com.dessertpin.menu.TermIsMenuNameException;
+import com.dessertpin.menu.TermNotFoundException;
 import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotFoundException;
@@ -116,5 +120,25 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InvalidSurveyException.class)
 	ResponseEntity<ApiError> invalidSurvey(InvalidSurveyException e) {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(DuplicateTermException.class)
+	ResponseEntity<ApiError> duplicateTerm(DuplicateTermException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("DUPLICATE_TERM", e.getMessage()));
+	}
+
+	@ExceptionHandler(TermIsMenuNameException.class)
+	ResponseEntity<ApiError> termIsMenuName(TermIsMenuNameException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("TERM_IS_MENU_NAME", e.getMessage()));
+	}
+
+	@ExceptionHandler(TermNotFoundException.class)
+	ResponseEntity<ApiError> termNotFound(TermNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("TERM_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(InvalidTermException.class)
+	ResponseEntity<ApiError> invalidTerm(InvalidTermException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 }

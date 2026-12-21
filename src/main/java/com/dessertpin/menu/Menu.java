@@ -65,4 +65,12 @@ public class Menu {
 			this.trendingAt = now;
 		}
 	}
+
+	public void rename(String name) {
+		this.name = name;
+	}
+
+	public void changeSlug(String slug) {
+		this.slug = slug;
+	}
 }

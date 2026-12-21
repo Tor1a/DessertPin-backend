@@ -3,6 +3,7 @@ package com.dessertpin.menu;
 import com.dessertpin.menu.dto.AdminMenuResponse;
 import com.dessertpin.menu.dto.ChangeStatusRequest;
 import com.dessertpin.menu.dto.CreateMenuRequest;
+import com.dessertpin.menu.dto.UpdateMenuRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,12 @@ public class AdminMenuController {
 	ResponseEntity<AdminMenuResponse> changeStatus(@PathVariable Integer id,
 			@Valid @RequestBody ChangeStatusRequest request) {
 		Menu menu = service.changeStatus(id, request.status());
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(AdminMenuResponse.from(menu));
+	}
+
+	@PatchMapping("/{id}")
+	ResponseEntity<AdminMenuResponse> update(@PathVariable Integer id, @Valid @RequestBody UpdateMenuRequest request) {
+		Menu menu = service.update(id, request);
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(AdminMenuResponse.from(menu));
 	}
 }
