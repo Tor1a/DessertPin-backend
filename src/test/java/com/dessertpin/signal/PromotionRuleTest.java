@@ -64,4 +64,12 @@ class PromotionRuleTest {
 				signal(SignalType.EXTERNAL_DEMAND, null), signal(SignalType.EXTERNAL_DEMAND, null));
 		assertThat(PromotionRule.promotable(signals)).isFalse();
 	}
+
+	@Test
+	void 같은_출처는_한_종류에만_인정된다() {
+		List<MenuSignal> signals = List.of(signal(SignalType.SUPPLY, "cafe.a"), signal(SignalType.SUPPLY, "cafe.b"),
+				signal(SignalType.OBSERVATION, "cafe.a"), signal(SignalType.OBSERVATION, "cafe.b"));
+		assertThat(PromotionRule.qualifiedTypes(signals)).containsExactly(SignalType.SUPPLY);
+		assertThat(PromotionRule.promotable(signals)).isFalse();
+	}
 }

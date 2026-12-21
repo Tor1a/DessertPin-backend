@@ -75,10 +75,18 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/admin/login`, `POST /api/admin/logout` | 관리자 로그인, 로그아웃 |
 | `GET /api/admin/me` | 로그인 상태 확인 |
 | `GET /api/admin/menus`, `POST /api/admin/menus` | 메뉴 목록, 등록 |
-| `PATCH /api/admin/menus/{id}/status` | 메뉴 상태 변경 |
+| `GET /api/admin/menus/{id}` | 메뉴 상세: 메뉴, 표기·관련 브랜드, 신호 |
+| `PATCH /api/admin/menus/{id}` | 메뉴 이름·slug 수정(공개 중이면 이전·새 주소 재생성 요청) |
+| `PATCH /api/admin/menus/{id}/status` | 메뉴 상태 변경. 후보 → 유행은 서로 독립된 신호 2종 이상이어야 하며, 모자라면 409 `INSUFFICIENT_SIGNALS` |
+| `GET /api/admin/menus/{id}/terms`, `POST /api/admin/menus/{id}/terms` | 메뉴의 표기 변형·관련 브랜드 목록, 등록 |
+| `DELETE /api/admin/menus/{id}/terms/{termId}` | 표기 변형·관련 브랜드 삭제 |
+| `POST /api/admin/menus/{id}/signals`, `DELETE /api/admin/menus/{id}/signals/{signalId}` | 유행 판정 근거(신호) 기록, 삭제 |
+| `DELETE /api/admin/menus/{id}` | 후보 메뉴 삭제(조사 기록·판매 관계·신호·표기 포함). 그 밖의 상태는 409 `MENU_NOT_DELETABLE` |
 | `GET /api/admin/areas`, `POST /api/admin/areas` | 상권 목록, 등록 |
+| `DELETE /api/admin/areas/{id}` | 빈 상권 삭제. 속한 매장이나 도착 알림 신청이 있으면 409 `AREA_IN_USE`. 검색 기록은 남기고 상권만 비운다 |
 | `GET /api/admin/stores`, `POST /api/admin/stores` | 매장 목록, 등록 |
 | `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등) |
+| `DELETE /api/admin/stores/{id}` | 비공개 매장 삭제(조사 기록·판매 관계·상권 연결 포함). 공개 중이면 409 `STORE_NOT_DELETABLE` |
 | `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
 | `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지) |
 | `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |

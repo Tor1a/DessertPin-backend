@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,6 +51,12 @@ public class AdminMenuController {
 			@Valid @RequestBody ChangeStatusRequest request) {
 		Menu menu = service.changeStatus(id, request.status());
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(AdminMenuResponse.from(menu));
+	}
+
+	@DeleteMapping("/{id}")
+	ResponseEntity<Void> delete(@PathVariable Integer id) {
+		service.delete(id);
+		return ResponseEntity.noContent().header(HttpHeaders.CACHE_CONTROL, NO_STORE).build();
 	}
 
 	@PatchMapping("/{id}")

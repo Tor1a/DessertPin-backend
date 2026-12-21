@@ -100,6 +100,15 @@ class MenuSignalApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 오프셋이_붙은_시각도_받아_같은_순간으로_저장한다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addSignal(id, "{\"signalType\":\"EXTERNAL_DEMAND\",\"observedAt\":\"2026-12-10T09:00:00+09:00\"}")
+				.andExpect(status().isCreated());
+		assertThat(jdbc.queryForObject("select observed_at from menu_signals where menu_id = ?",
+				java.sql.Timestamp.class, id).toInstant()).isEqualTo(Instant.parse("2026-12-10T00:00:00Z"));
+	}
+
+	@Test
 	void 없는_메뉴의_상세와_신호_추가는_404() throws Exception {
 		detail(999).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MENU_NOT_FOUND"));
 		addSignal(999, "{\"signalType\":\"EXTERNAL_DEMAND\",\"observedAt\":\"2026-12-10T00:00:00Z\"}")

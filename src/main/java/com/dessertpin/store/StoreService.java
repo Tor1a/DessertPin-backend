@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ public class StoreService {
 	private final AreaRepository areaRepository;
 	private final MenuRepository menuRepository;
 	private final ApplicationEventPublisher events;
+	private final JdbcTemplate jdbc;
 
 	@Transactional
 	public Store create(CreateStoreRequest request) {
@@ -72,6 +74,28 @@ public class StoreService {
 			requestRevalidation(store);
 		}
 		return store;
+	}
+
+	/** 비공개 매장만 지운다. 딸린 기록을 자식 행부터 지우고, 공개 메뉴를 팔던 매장이면 재생성을 요청한다. */
+	@Transactional
+	public void delete(UUID id) {
+		Store store = repository.findById(id).orElseThrow(() -> new StoreNotFoundException(id));
+		if (store.isPublished()) {
+			throw new StoreNotDeletableException();
+		}
+		List<Menu> sold = menuRepository.findAllSoldByStore(id);
+		jdbc.update("delete from reports where store_id = ? or store_menu_id in (select id from store_menus where store_id = ?)",
+				id, id);
+		jdbc.update("delete from menu_checks where store_id = ?", id);
+		jdbc.update("delete from store_menus where store_id = ?", id);
+		jdbc.update("delete from store_areas where store_id = ?", id);
+		// 확인 뒤 공개로 바뀌었으면 0건이 지워지고, 예외로 위의 삭제까지 되돌린다.
+		if (jdbc.update("delete from stores where id = ? and not is_published", id) == 0) {
+			throw new StoreNotDeletableException();
+		}
+		if (sold.stream().anyMatch(m -> m.getStatus().hasPublicPage())) {
+			events.publishEvent(PublicContentChangedEvent.forMenus(sold));
+		}
 	}
 
 	/** 공개 여부에 영향을 주는 변경이면, 이 매장이 나오던 메뉴 페이지와 홈의 재생성을 요청한다. */

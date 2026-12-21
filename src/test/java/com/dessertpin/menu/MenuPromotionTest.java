@@ -63,7 +63,7 @@ class MenuPromotionTest extends IntegrationTest {
 		signal(id, "EXTERNAL_DEMAND", null);
 		promote(id).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.message")
-						.value("서로 다른 종류의 신호가 2종 이상 필요합니다. 현재 인정된 신호: EXTERNAL_DEMAND"));
+						.value("서로 다른 종류의 신호가 2종 이상 필요합니다. 현재 인정된 신호: 외부 수요"));
 		assertThat(statusOf(id)).isEqualTo("CANDIDATE");
 	}
 
@@ -73,6 +73,17 @@ class MenuPromotionTest extends IntegrationTest {
 		signal(id, "SUPPLY", "post-1");
 		signal(id, "SUPPLY", "post-1");
 		signal(id, "OBSERVATION", "post-1");
+		promote(id).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_SIGNALS"));
+		assertThat(statusOf(id)).isEqualTo("CANDIDATE");
+	}
+
+	@Test
+	void 같은_두_게시물을_공급과_관측으로_나눠_넣어도_승격할_수_없다() throws Exception {
+		int id = menu();
+		signal(id, "SUPPLY", "cafe.a");
+		signal(id, "SUPPLY", "cafe.b");
+		signal(id, "OBSERVATION", "cafe.a");
+		signal(id, "OBSERVATION", "cafe.b");
 		promote(id).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSUFFICIENT_SIGNALS"));
 		assertThat(statusOf(id)).isEqualTo("CANDIDATE");
 	}

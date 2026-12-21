@@ -14,6 +14,7 @@ import com.dessertpin.signal.PromotionRule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +29,7 @@ public class MenuService {
 	private final MenuSignalRepository signals;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
+	private final JdbcTemplate jdbc;
 
 	@Transactional
 	public Menu create(String name, String slug) {
@@ -117,6 +119,26 @@ public class MenuService {
 		menu.changeStatus(next, Instant.now(clock));
 		events.publishEvent(new PublicContentChangedEvent(List.of("/", "/menus/" + menu.getSlug())));
 		return menu;
+	}
+
+	/** 후보 메뉴만 지운다. 딸린 기록을 자식 행부터 지운다(표기는 FK cascade). */
+	@Transactional
+	public void delete(Integer id) {
+		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
+		if (menu.getStatus() != MenuStatus.CANDIDATE) {
+			throw new MenuNotDeletableException();
+		}
+		jdbc.update("delete from reports where store_menu_id in (select id from store_menus where menu_id = ?)", id);
+		jdbc.update("delete from menu_checks where menu_id = ?", id);
+		jdbc.update("delete from store_menus where menu_id = ?", id);
+		jdbc.update("delete from menu_signals where menu_id = ?", id);
+		jdbc.update("delete from menu_chain_notes where menu_id = ?", id);
+		jdbc.update("update search_events set menu_id = null where menu_id = ?", id);
+		jdbc.update("delete from arrival_alerts where menu_id = ?", id);
+		// 확인 뒤 상태가 바뀌었으면 0건이 지워지고, 예외로 위의 삭제까지 되돌린다.
+		if (jdbc.update("delete from menus where id = ? and status = 'CANDIDATE'", id) == 0) {
+			throw new MenuNotDeletableException();
+		}
 	}
 
 	/** 메뉴, 표기, 신호를 쿼리 하나씩으로 읽는다. */

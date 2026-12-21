@@ -1,5 +1,7 @@
 package com.dessertpin.common;
 
+import com.dessertpin.area.AreaInUseException;
+import com.dessertpin.area.AreaNotFoundException;
 import com.dessertpin.area.DuplicateAreaException;
 import com.dessertpin.area.UnknownAreaException;
 import com.dessertpin.menu.DuplicateMenuException;
@@ -9,10 +11,12 @@ import com.dessertpin.menu.TermIsMenuNameException;
 import com.dessertpin.menu.TermNotFoundException;
 import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
+import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.signal.InsufficientSignalsException;
 import com.dessertpin.signal.InvalidSignalException;
 import com.dessertpin.signal.SignalNotFoundException;
+import com.dessertpin.store.StoreNotDeletableException;
 import com.dessertpin.store.StoreNotFoundException;
 import com.dessertpin.survey.CheckSessionConflictException;
 import com.dessertpin.survey.EvidenceRequiredException;
@@ -158,5 +162,25 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InvalidSignalException.class)
 	ResponseEntity<ApiError> invalidSignal(InvalidSignalException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(MenuNotDeletableException.class)
+	ResponseEntity<ApiError> menuNotDeletable(MenuNotDeletableException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("MENU_NOT_DELETABLE", e.getMessage()));
+	}
+
+	@ExceptionHandler(StoreNotDeletableException.class)
+	ResponseEntity<ApiError> storeNotDeletable(StoreNotDeletableException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("STORE_NOT_DELETABLE", e.getMessage()));
+	}
+
+	@ExceptionHandler(AreaNotFoundException.class)
+	ResponseEntity<ApiError> areaNotFound(AreaNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("AREA_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(AreaInUseException.class)
+	ResponseEntity<ApiError> areaInUse(AreaInUseException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("AREA_IN_USE", e.getMessage()));
 	}
 }
