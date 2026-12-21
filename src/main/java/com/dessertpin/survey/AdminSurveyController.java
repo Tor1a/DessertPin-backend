@@ -1,0 +1,59 @@
+package com.dessertpin.survey;
+
+import com.dessertpin.common.ApiError;
+import com.dessertpin.survey.dto.SetHiddenRequest;
+import com.dessertpin.survey.dto.StoreMenuResponse;
+import com.dessertpin.survey.dto.SubmitChecksRequest;
+import com.dessertpin.survey.dto.SubmitChecksResponse;
+import com.dessertpin.survey.dto.SurveyResponse;
+import jakarta.validation.Valid;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminSurveyController {
+
+	private static final String NO_STORE = "private, no-store";
+
+	private final SurveyQueryService queries;
+	private final SurveyService surveys;
+	private final StoreMenuService storeMenus;
+
+	@GetMapping("/survey")
+	ResponseEntity<SurveyResponse> survey(@RequestParam(required = false) Integer areaId) {
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(queries.survey(areaId));
+	}
+
+	@PostMapping("/stores/{storeId}/checks")
+	ResponseEntity<?> submit(@PathVariable UUID storeId, @Valid @RequestBody SubmitChecksRequest request) {
+		try {
+			return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(SubmitChecksResponse
+					.from(surveys.submit(storeId, request.sessionId(), request.toEntries())));
+		} catch (DataIntegrityViolationException e) {
+			// 같은 조사가 동시에 두 번 들어와 둘 다 사전 확인을 통과한 경우. 다시 불러와 재시도하면 정리된다.
+			return ResponseEntity.status(HttpStatus.CONFLICT).header(HttpHeaders.CACHE_CONTROL, NO_STORE)
+					.body(new ApiError("CHECK_SESSION_CONFLICT",
+							"같은 조사가 동시에 저장되었습니다. 화면을 새로 불러온 뒤 다시 시도하세요."));
+		}
+	}
+
+	@PatchMapping("/store-menus/{id}/hidden")
+	ResponseEntity<StoreMenuResponse> setHidden(@PathVariable UUID id, @Valid @RequestBody SetHiddenRequest request) {
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE)
+				.body(StoreMenuResponse.from(storeMenus.setHidden(id, request.hidden())));
+	}
+}

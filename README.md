@@ -76,6 +76,12 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/me` | 로그인 상태 확인 |
 | `GET /api/admin/menus`, `POST /api/admin/menus` | 메뉴 목록, 등록 |
 | `PATCH /api/admin/menus/{id}/status` | 메뉴 상태 변경 |
+| `GET /api/admin/areas`, `POST /api/admin/areas` | 상권 목록, 등록 |
+| `GET /api/admin/stores`, `POST /api/admin/stores` | 매장 목록, 등록 |
+| `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등) |
+| `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
+| `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지) |
+| `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |
 | `GET /api/public/menus[?status=]` | 공개 메뉴 목록 |
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
 
