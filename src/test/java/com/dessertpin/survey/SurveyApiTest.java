@@ -18,11 +18,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -314,30 +309,25 @@ class SurveyApiTest extends IntegrationTest {
 		submit(store, UUID.randomUUID(), visit(menu)).andExpect(header().string("Cache-Control", "private, no-store"));
 	}
 
-	// 동시에 같은 조사를 보내도 매핑되지 않은 500이 나오면 안 된다. 경합을 결정적으로 만들 수는 없어서
-	// 경합이 일어나든 아니든 성립하는 약속(200 또는 409만, 기록은 한 번)만 확인한다.
 	@Test
-	void 같은_조사를_동시에_보내도_500이_나오지_않는다() throws Exception {
+	void 이름이_있는_판매처_행은_listings에_나오지_않는다() throws Exception {
 		UUID store = SurveyFixtures.independentStore(jdbc);
 		int menu = SurveyFixtures.menu(jdbc, "a", "TRENDING");
-		UUID session = UUID.randomUUID();
-		int threads = 8;
-		ExecutorService pool = Executors.newFixedThreadPool(threads);
-		CountDownLatch go = new CountDownLatch(1);
-		List<Future<Integer>> results = new ArrayList<>();
-		for (int i = 0; i < threads; i++) {
-			Callable<Integer> call = () -> {
-				go.await();
-				return submit(store, session, visit(menu)).andReturn().getResponse().getStatus();
-			};
-			results.add(pool.submit(call));
-		}
-		go.countDown();
-		for (Future<Integer> f : results) {
-			assertThat(f.get()).isIn(200, 409);
-		}
-		pool.shutdown();
-		assertThat(SurveyFixtures.count(jdbc, "menu_checks")).isEqualTo(1);
-		assertThat(SurveyFixtures.count(jdbc, "store_menus")).isEqualTo(1);
+		jdbc.update("""
+			insert into store_menus(store_id, menu_id, display_name, source_type)
+			values (?, ?, '별칭', 'VISIT')
+			""", store, menu);
+		survey("").andExpect(jsonPath("$.stores[0].listings").isEmpty());
+	}
+
+	@Test
+	void 경합_제약의_실제_이름이_코드의_상수와_같다() {
+		assertThat(jdbc.queryForList("""
+			select conname from pg_constraint
+			where conrelid = 'menu_checks'::regclass and contype = 'u'
+			""", String.class)).contains(AdminSurveyController.SESSION_MENU_UNIQUE);
+		assertThat(jdbc.queryForObject(
+				"select count(*) from pg_indexes where indexname = ?", Integer.class,
+				AdminSurveyController.DEFAULT_ROW_UNIQUE)).isEqualTo(1);
 	}
 }

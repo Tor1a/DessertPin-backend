@@ -9,6 +9,8 @@ import com.dessertpin.survey.dto.SurveyResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
@@ -44,7 +47,12 @@ public class AdminSurveyController {
 			return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(SubmitChecksResponse
 					.from(surveys.submit(storeId, request.sessionId(), request.toEntries())));
 		} catch (DataIntegrityViolationException e) {
-			// 같은 조사가 동시에 두 번 들어와 둘 다 사전 확인을 통과한 경우. 다시 불러와 재시도하면 정리된다.
+			// 같은 조사가 동시에 두 번 들어와 둘 다 사전 확인을 통과한 경우만 다룬다. 그 밖의 위반은 그대로 올린다.
+			String constraint = raceConstraint(e);
+			if (constraint == null) {
+				throw e;
+			}
+			log.warn("조사 저장이 동시에 겹쳐 제약 위반으로 거부되었습니다: {}", constraint);
 			return ResponseEntity.status(HttpStatus.CONFLICT).header(HttpHeaders.CACHE_CONTROL, NO_STORE)
 					.body(new ApiError("CHECK_SESSION_CONFLICT",
 							"같은 조사가 동시에 저장되었습니다. 화면을 새로 불러온 뒤 다시 시도하세요."));
@@ -55,5 +63,24 @@ public class AdminSurveyController {
 	ResponseEntity<StoreMenuResponse> setHidden(@PathVariable UUID id, @Valid @RequestBody SetHiddenRequest request) {
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE)
 				.body(StoreMenuResponse.from(storeMenus.setHidden(id, request.hidden())));
+	}
+
+	static final String SESSION_MENU_UNIQUE = "menu_checks_check_session_id_menu_id_key";
+	static final String DEFAULT_ROW_UNIQUE = "uq_store_menu_default";
+
+	/** 경합으로 생길 수 있는 두 제약의 이름이면 그 이름을, 아니면 null. */
+	static String raceConstraint(Throwable e) {
+		for (Throwable t = e; t != null; t = t.getCause()) {
+			if (t instanceof ConstraintViolationException cve) {
+				String name = cve.getConstraintName();
+				if (SESSION_MENU_UNIQUE.equals(name) || DEFAULT_ROW_UNIQUE.equals(name)) {
+					return name;
+				}
+			}
+			if (t.getCause() == t) {
+				break;
+			}
+		}
+		return null;
 	}
 }
