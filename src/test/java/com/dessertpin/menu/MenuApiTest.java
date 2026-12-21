@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.dessertpin.support.AdminLogin;
+import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class MenuApiTest extends IntegrationTest {
 
 	@BeforeEach
 	void 준비() throws Exception {
-		jdbc.update("delete from menus");
+		DbCleaner.clean(jdbc);
 		admin = AdminLogin.login(mvc);
 	}
 

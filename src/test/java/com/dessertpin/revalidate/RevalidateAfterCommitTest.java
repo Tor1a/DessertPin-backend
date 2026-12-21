@@ -7,6 +7,7 @@ import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuStatus;
+import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.RecordingPageRevalidator;
 import java.util.List;
@@ -33,7 +34,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 
 	@BeforeEach
 	void 초기화한다() {
-		jdbc.update("delete from menus");
+		DbCleaner.clean(jdbc);
 		revalidator.reset();
 	}
 

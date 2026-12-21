@@ -3,6 +3,7 @@ package com.dessertpin.menu;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ class MenuServiceTest extends IntegrationTest {
 
 	@BeforeEach
 	void 메뉴를_비운다() {
-		jdbc.update("delete from menus");
+		DbCleaner.clean(jdbc);
 	}
 
 	@Test
