@@ -86,7 +86,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `DELETE /api/admin/areas/{id}` | 빈 상권 삭제. 속한 매장이나 도착 알림 신청이 있으면 409 `AREA_IN_USE`. 검색 기록은 남기고 상권만 비운다 |
 | `GET /api/admin/stores`, `POST /api/admin/stores` | 매장 목록, 등록 |
 | `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등) |
-| `DELETE /api/admin/stores/{id}` | 비공개 매장 삭제(조사 기록·판매 관계·상권 연결 포함). 공개 중이면 409 `STORE_NOT_DELETABLE` |
+| `DELETE /api/admin/stores/{id}` | 한 번도 공개하지 않은 매장만 삭제(조사 기록·판매 관계·상권 연결 포함). 공개했거나 공개한 적이 있으면 409 `STORE_NOT_DELETABLE` |
 | `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
 | `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지) |
 | `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |

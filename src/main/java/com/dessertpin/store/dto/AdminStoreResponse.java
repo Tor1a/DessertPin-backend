@@ -11,11 +11,11 @@ import java.util.UUID;
 
 public record AdminStoreResponse(UUID id, String name, String address, double lat, double lng,
 		String instagramHandle, StoreType storeType, CheckTier checkTier, StoreStatus status, boolean published,
-		Instant lastCheckedAt, List<Integer> areaIds) {
+		boolean everPublished, Instant lastCheckedAt, List<Integer> areaIds) {
 
 	public static AdminStoreResponse from(Store s) {
 		return new AdminStoreResponse(s.getId(), s.getName(), s.getAddress(), s.getLat(), s.getLng(),
-				s.getInstagramHandle(), s.getStoreType(), s.getCheckTier(), s.getStatus(), s.isPublished(),
+				s.getInstagramHandle(), s.getStoreType(), s.getCheckTier(), s.getStatus(), s.isPublished(), s.isEverPublished(),
 				s.getLastCheckedAt(), s.getAreas().stream().map(Area::getId).sorted().toList());
 	}
 }

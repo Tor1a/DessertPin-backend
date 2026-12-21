@@ -2,6 +2,7 @@ package com.dessertpin.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -107,7 +108,7 @@ class StoreDeleteApiTest extends IntegrationTest {
 		revalidator.reset();
 
 		remove(id).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STORE_NOT_DELETABLE"))
-				.andExpect(jsonPath("$.message").value("공개 중인 매장은 지울 수 없습니다. 먼저 공개를 끄세요."));
+				.andExpect(jsonPath("$.message").value("공개한 적이 있는 매장은 지울 수 없습니다."));
 
 		assertThat(count("stores")).isEqualTo(stores);
 		assertThat(count("menu_checks")).isEqualTo(checks);
@@ -149,6 +150,28 @@ class StoreDeleteApiTest extends IntegrationTest {
 		remove(id).andExpect(status().isNoContent());
 
 		assertThat(revalidator.calls()).isEmpty();
+	}
+
+	@Test
+	void 한_번이라도_공개한_매장은_비공개로_돌려도_지울_수_없다() throws Exception {
+		UUID id = store(false);
+		int area = jdbc.queryForObject(
+				"insert into areas(slug, name, center_lat, center_lng) values ('a', '상권', 37.5, 126.8) returning id",
+				Integer.class);
+		jdbc.update("insert into store_areas(store_id, area_id) values (?, ?)", id, area);
+		check(id, menu("cand", "CANDIDATE"));
+		mvc.perform(admin.auth(patch("/api/admin/stores/" + id)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"published\":true}")).andExpect(status().isOk());
+		mvc.perform(admin.auth(patch("/api/admin/stores/" + id)).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"published\":false}")).andExpect(status().isOk());
+
+		remove(id).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STORE_NOT_DELETABLE"))
+				.andExpect(jsonPath("$.message").value("공개한 적이 있는 매장은 지울 수 없습니다."));
+
+		assertThat(count("stores")).isEqualTo(1);
+		assertThat(count("store_areas")).isEqualTo(1);
+		assertThat(count("store_menus")).isEqualTo(1);
+		assertThat(count("menu_checks")).isEqualTo(1);
 	}
 
 	@Test
