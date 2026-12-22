@@ -1,5 +1,6 @@
 package com.dessertpin.area;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -81,5 +82,14 @@ class AreaApiTest extends IntegrationTest {
 		create(SINJUNG.replace("신정", "가".repeat(80))).andExpect(status().isCreated());
 		create(SINJUNG.replace("sinjung", "other").replace("신정", "가".repeat(81)))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+	}
+
+	@Test
+	void 예약어_slug는_400이고_저장하지_않는다() throws Exception {
+		for (String slug : new String[] {"admin", "api", "internal", "menus", "search", "explore"}) {
+			create(SINJUNG.replace("sinjung", slug)).andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		}
+		assertThat(jdbc.queryForObject("select count(*) from areas", Integer.class)).isZero();
 	}
 }

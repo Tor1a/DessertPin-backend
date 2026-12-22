@@ -17,6 +17,9 @@ public class AreaService {
 
 	@Transactional
 	public Area create(String slug, String name, double centerLat, double centerLng) {
+		if (ReservedAreaSlugs.contains(slug)) {
+			throw new ReservedAreaSlugException("쓸 수 없는 상권 주소입니다: " + slug);
+		}
 		if (repository.existsBySlug(slug)) {
 			throw new DuplicateAreaException("이미 있는 slug입니다: " + slug);
 		}

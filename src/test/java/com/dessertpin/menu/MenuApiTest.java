@@ -1,5 +1,6 @@
 package com.dessertpin.menu;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -172,18 +173,35 @@ class MenuApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void 공개_응답에_id와_시각이_없다() throws Exception {
+	void 공개_응답에_id와_발견_시각이_없다() throws Exception {
 		int id = createOk("두쫀쿠", "dujjonku");
 		Signals.qualify(jdbc, id);
 		changeStatus(id, "{\"status\":\"TRENDING\"}").andExpect(status().isOk());
 		mvc.perform(get("/api/public/menus"))
 				.andExpect(jsonPath("$[0].id").doesNotExist())
-				.andExpect(jsonPath("$[0].detectedAt").doesNotExist())
-				.andExpect(jsonPath("$[0].trendingAt").doesNotExist());
+				.andExpect(jsonPath("$[0].detectedAt").doesNotExist());
 		mvc.perform(get("/api/public/menus/dujjonku"))
 				.andExpect(jsonPath("$.id").doesNotExist())
-				.andExpect(jsonPath("$.detectedAt").doesNotExist())
-				.andExpect(jsonPath("$.trendingAt").doesNotExist());
+				.andExpect(jsonPath("$.detectedAt").doesNotExist());
+	}
+
+	@Test
+	void 공개_응답에_유행_시작일이_있다() throws Exception {
+		int id = createOk("두쫀쿠", "dujjonku");
+		Signals.qualify(jdbc, id);
+		changeStatus(id, "{\"status\":\"TRENDING\"}").andExpect(status().isOk());
+		jdbc.update("update menus set trending_at = '2026-12-01T03:00:00Z' where id = ?", id);
+		mvc.perform(get("/api/public/menus"))
+				.andExpect(jsonPath("$[0].trendingAt").value("2026-12-01T03:00:00Z"));
+		mvc.perform(get("/api/public/menus/dujjonku"))
+				.andExpect(jsonPath("$.trendingAt").value("2026-12-01T03:00:00Z"));
+	}
+
+	@Test
+	void 유행_시작일이_없으면_trendingAt은_null이다() throws Exception {
+		jdbc.update("insert into menus(slug, name, status) values ('steady-one', '꾸준', 'STEADY')");
+		mvc.perform(get("/api/public/menus/steady-one")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.trendingAt").value(nullValue()));
 	}
 
 	void 다섯_상태를_만든다() throws Exception {
