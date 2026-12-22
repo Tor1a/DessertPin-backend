@@ -10,6 +10,7 @@ import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
 import com.dessertpin.support.PublicFixtures;
 import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -94,6 +95,32 @@ class HomeApiTest extends IntegrationTest {
 		assertThat(slugs).containsExactlyElementsOf(IntStream.rangeClosed(1, 10).mapToObj(d -> "t" + d).toList());
 		home().andExpect(jsonPath("$.newlyTrending[0].name").value("메뉴12"))
 				.andExpect(jsonPath("$.newlyTrending[0].trendingAt").isNotEmpty());
+	}
+
+	@Test
+	void 유행한_지_30일이_지난_메뉴는_새로_뜨는_메뉴에서_빠지고_지켜보는_메뉴에는_남는다() throws Exception {
+		trendingSince("recent", "최근", "TRENDING", 29);
+		trendingSince("old", "지난", "TRENDING", 31);
+
+		List<String> newlyTrending = read("$.newlyTrending[*].slug");
+		List<String> tracking = read("$.tracking[*].slug");
+
+		assertThat(newlyTrending).containsExactly("recent");
+		assertThat(tracking).containsExactlyInAnyOrder("recent", "old");
+	}
+
+	@Test
+	void 새로_발견_기준_시각은_앱_시계를_따른다() throws Exception {
+		int m = menu("m", "머랭");
+		PublicFixtures.sell(jdbc, store("가", sinjung), m, null, "1 day");
+		home().andExpect(jsonPath("$.newlyTrending.length()").value(1))
+				.andExpect(jsonPath("$.arrivals.length()").value(1));
+
+		clock.advance(Duration.ofDays(31));
+
+		home().andExpect(jsonPath("$.newlyTrending.length()").value(0))
+				.andExpect(jsonPath("$.arrivals.length()").value(0))
+				.andExpect(jsonPath("$.tracking.length()").value(1));
 	}
 
 	@Test
