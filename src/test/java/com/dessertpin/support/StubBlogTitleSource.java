@@ -16,6 +16,7 @@ public class StubBlogTitleSource implements BlogTitleSource {
 	private final AtomicInteger calls = new AtomicInteger();
 	private volatile Reason failure;
 	private volatile boolean available = true;
+	private volatile Runnable onFetch;
 
 	@Override
 	public boolean available() {
@@ -25,6 +26,10 @@ public class StubBlogTitleSource implements BlogTitleSource {
 	@Override
 	public List<BlogPost> fetch(String query, int page) {
 		calls.incrementAndGet();
+		Runnable hook = onFetch;
+		if (hook != null) {
+			hook.run();
+		}
 		if (!available) {
 			throw new TrendSourceException(Reason.UNAVAILABLE, "키 없음(테스트)");
 		}
@@ -42,6 +47,11 @@ public class StubBlogTitleSource implements BlogTitleSource {
 		this.failure = reason;
 	}
 
+	/** fetch가 불릴 때마다 실행할 동작. 실행 중 상태를 붙잡아 두는 테스트용. */
+	public void onFetch(Runnable hook) {
+		this.onFetch = hook;
+	}
+
 	public void setAvailable(boolean available) {
 		this.available = available;
 	}
@@ -55,6 +65,7 @@ public class StubBlogTitleSource implements BlogTitleSource {
 		calls.set(0);
 		failure = null;
 		available = true;
+		onFetch = null;
 	}
 
 	private static String key(String query, int page) {
