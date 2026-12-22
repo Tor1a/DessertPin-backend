@@ -1,9 +1,16 @@
 package com.dessertpin.place;
 
+import com.dessertpin.area.Area;
+import com.dessertpin.area.AreaNotFoundException;
+import com.dessertpin.area.AreaRepository;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.MenuService;
 import com.dessertpin.place.dto.AreaCount;
+import com.dessertpin.place.dto.AreaMenuResponse;
+import com.dessertpin.place.dto.AreaMenuResponse.AreaInfo;
+import com.dessertpin.place.dto.AreaMenuResponse.MenuInfo;
+import com.dessertpin.place.dto.AreaMenuResponse.Nearest;
 import com.dessertpin.place.dto.AreaRef;
 import com.dessertpin.place.dto.MenuPlacesResponse;
 import com.dessertpin.place.dto.Offering;
@@ -27,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PlaceService {
 
+	private final AreaRepository areaRepository;
 	private final MenuService menus;
 	private final PlaceQueryRepository repository;
 
@@ -37,6 +45,33 @@ public class PlaceService {
 				.findAreasOfStores(rows.stream().map(OfferingRow::storeId).distinct().toList());
 		List<PublicStore> stores = toStores(rows, areas, null, null);
 		return new MenuPlacesResponse(countByArea(stores), stores, repository.findChainNotes(menu.getId()));
+	}
+
+	public AreaMenuResponse areaMenu(String areaSlug, String menuSlug) {
+		Area area = areaRepository.findBySlug(areaSlug).orElseThrow(() -> new AreaNotFoundException(areaSlug));
+		Menu menu = menus.findPublicBySlug(menuSlug).orElseThrow(() -> new MenuNotFoundException(menuSlug));
+		List<OfferingRow> rows = repository.findPublicOfferings(menu.getId());
+		Map<UUID, List<AreaRef>> areas = repository
+				.findAreasOfStores(rows.stream().map(OfferingRow::storeId).distinct().toList());
+		List<PublicStore> byDistance = toStores(rows, areas, area.getCenterLat(), area.getCenterLng()).stream()
+				.sorted(Comparator.comparing(PublicStore::distanceMeters)
+						.thenComparing(PublicStore::name)
+						.thenComparing(PublicStore::storeId))
+				.toList();
+		List<PublicStore> inArea = byDistance.stream()
+				.filter(s -> s.areas().stream().anyMatch(a -> a.slug().equals(area.getSlug())))
+				.toList();
+		// 상권 안에 없으면 byDistance는 모두 상권 밖 매장이다.
+		Nearest nearest = inArea.isEmpty() ? byDistance.stream().findFirst().map(PlaceService::toNearest).orElse(null)
+				: null;
+		return new AreaMenuResponse(
+				new AreaInfo(area.getSlug(), area.getName(), area.getCenterLat(), area.getCenterLng()),
+				new MenuInfo(menu.getSlug(), menu.getName(), menu.getStatus(), menu.getTrendingAt()), inArea,
+				repository.findChainNotes(menu.getId()), nearest);
+	}
+
+	private static Nearest toNearest(PublicStore store) {
+		return new Nearest(store.name(), store.areas().stream().findFirst().map(AreaRef::name).orElse(null));
 	}
 
 	/**
