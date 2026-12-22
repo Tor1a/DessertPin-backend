@@ -36,3 +36,19 @@ dessertpin:
   revalidate:
     next-origin: ${NEXT_ORIGIN:http://localhost:3000}
     secret: ${REVALIDATE_SECRET}
+  trend:
+    schedule-enabled: ${TREND_SCHEDULE_ENABLED:true}
+    pause-millis: ${TREND_PAUSE_MILLIS:200}
+    naver:
+      base-url: ${NAVER_API_HUB_BASE_URL:https://naverapihub.apigw.ntruss.com}
+      client-id: ${NAVER_API_HUB_CLIENT_ID:}
+      client-secret: ${NAVER_API_HUB_CLIENT_SECRET:}
+  discovery:
+    schedule-enabled: ${DISCOVERY_SCHEDULE_ENABLED:true}
+    min-posts: ${DISCOVERY_MIN_POSTS:8}
+    max-classify-per-run: 200
+    pages-per-query: 5
+    queries: 디저트, 신상 디저트, 디저트 카페, 요즘 유행 디저트
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:}
+      model: ${OLLAMA_MODEL:gemma3:12b}

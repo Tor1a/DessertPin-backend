@@ -4,6 +4,9 @@ import com.dessertpin.area.AreaInUseException;
 import com.dessertpin.area.AreaNotFoundException;
 import com.dessertpin.area.DuplicateAreaException;
 import com.dessertpin.area.UnknownAreaException;
+import com.dessertpin.discovery.DiscoveryAlreadyDecidedException;
+import com.dessertpin.discovery.DiscoveryAlreadyRunningException;
+import com.dessertpin.discovery.DiscoveryNotFoundException;
 import com.dessertpin.menu.DuplicateMenuException;
 import com.dessertpin.menu.DuplicateTermException;
 import com.dessertpin.menu.InvalidTermException;
@@ -25,6 +28,9 @@ import com.dessertpin.survey.InvalidSurveyException;
 import com.dessertpin.survey.MenuNotTrackedException;
 import com.dessertpin.survey.StoreMenuNotFoundException;
 import com.dessertpin.survey.StoreNotSurveyableException;
+import com.dessertpin.trend.TrendSourceException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -34,6 +40,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -182,5 +189,49 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(AreaInUseException.class)
 	ResponseEntity<ApiError> areaInUse(AreaInUseException e) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("AREA_IN_USE", e.getMessage()));
+	}
+
+	@ExceptionHandler(DiscoveryNotFoundException.class)
+	ResponseEntity<ApiError> discoveryNotFound(DiscoveryNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("DISCOVERY_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(DiscoveryAlreadyDecidedException.class)
+	ResponseEntity<ApiError> discoveryAlreadyDecided(DiscoveryAlreadyDecidedException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiError("DISCOVERY_ALREADY_DECIDED", e.getMessage()));
+	}
+
+	@ExceptionHandler(DiscoveryAlreadyRunningException.class)
+	ResponseEntity<ApiError> discoveryAlreadyRunning(DiscoveryAlreadyRunningException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiError("DISCOVERY_ALREADY_RUNNING", e.getMessage()));
+	}
+
+	@ExceptionHandler(TrendSourceException.class)
+	ResponseEntity<ApiError> trendSource(TrendSourceException e) {
+		// 메시지에는 상태 코드나 예외 종류만 들어 있다(응답 본문·키 없음).
+		log.warn("검색 추이 조회 실패: reason={}, message={}", e.reason(), e.getMessage());
+		HttpStatus status;
+		ApiError body;
+		switch (e.reason()) {
+			case UNAVAILABLE -> {
+				status = HttpStatus.SERVICE_UNAVAILABLE;
+				body = new ApiError("TREND_SOURCE_UNAVAILABLE", "검색 추이 API 키가 설정되지 않았습니다.");
+			}
+			case RATE_LIMITED -> {
+				status = HttpStatus.SERVICE_UNAVAILABLE;
+				body = new ApiError("TREND_RATE_LIMITED", "검색 추이 호출 한도를 넘었습니다. 내일 다시 시도하세요.");
+			}
+			case AUTH_FAILED -> {
+				status = HttpStatus.SERVICE_UNAVAILABLE;
+				body = new ApiError("TREND_SOURCE_AUTH_FAILED", "검색 추이 API 키가 올바르지 않습니다. 키를 확인하세요.");
+			}
+			default -> {
+				status = HttpStatus.BAD_GATEWAY;
+				body = new ApiError("TREND_SOURCE_FAILED", "검색 추이를 가져오지 못했습니다. 잠시 뒤 다시 시도하세요.");
+			}
+		}
+		return ResponseEntity.status(status).header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(body);
 	}
 }

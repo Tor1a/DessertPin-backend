@@ -57,7 +57,7 @@ public class MenuTermService {
 		return new DuplicateTermException("이미 '" + ownerName + "'의 표기입니다: " + normalized);
 	}
 
-	static String normalize(String raw) {
+	public static String normalize(String raw) {
 		try {
 			return TermNormalizer.normalize(raw);
 		} catch (IllegalArgumentException e) {

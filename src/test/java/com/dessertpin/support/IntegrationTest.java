@@ -8,10 +8,14 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"dessertpin.admin.username=admin",
 		"dessertpin.admin.password-hash=$2a$10$YoYWZ1cbO.zarSs2mnH9YeDfDzKBI9FApEpqeXewLG92d02odrcF6",
-		"dessertpin.revalidate.secret=test-revalidate-secret"
+		"dessertpin.revalidate.secret=test-revalidate-secret",
+		"dessertpin.trend.schedule-enabled=false",
+		"dessertpin.trend.pause-millis=0",
+		"dessertpin.discovery.schedule-enabled=false"
 })
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, RevalidatorTestConfiguration.class,
-		ClockTestConfiguration.class })
+		ClockTestConfiguration.class, SearchTrendTestConfiguration.class,
+		DiscoveryTestConfiguration.class })
 public abstract class IntegrationTest {
 }
