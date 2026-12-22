@@ -12,11 +12,14 @@ import com.dessertpin.place.dto.AreaMenuResponse.AreaInfo;
 import com.dessertpin.place.dto.AreaMenuResponse.MenuInfo;
 import com.dessertpin.place.dto.AreaMenuResponse.Nearest;
 import com.dessertpin.place.dto.AreaRef;
+import com.dessertpin.place.dto.HomeResponse;
 import com.dessertpin.place.dto.MenuPlacesResponse;
 import com.dessertpin.place.dto.Offering;
 import com.dessertpin.place.dto.PublicStore;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +40,13 @@ public class PlaceService {
 	private final AreaRepository areaRepository;
 	private final MenuService menus;
 	private final PlaceQueryRepository repository;
+	private final Clock clock;
+
+	public HomeResponse home() {
+		Instant since = Instant.now(clock).minus(30, ChronoUnit.DAYS);
+		return new HomeResponse(repository.findNewlyTrending(since), repository.findArrivals(since),
+				repository.findTrendingMenus());
+	}
 
 	public MenuPlacesResponse menuPlaces(String menuSlug) {
 		Menu menu = menus.findPublicBySlug(menuSlug).orElseThrow(() -> new MenuNotFoundException(menuSlug));

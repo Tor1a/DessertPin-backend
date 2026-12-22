@@ -1,6 +1,7 @@
 package com.dessertpin.place;
 
 import com.dessertpin.place.dto.AreaMenuResponse;
+import com.dessertpin.place.dto.HomeResponse;
 import com.dessertpin.place.dto.MenuPlacesResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +15,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicPlaceController {
 
 	private final PlaceService service;
+
+	@GetMapping("/home")
+	HomeResponse home() {
+		return service.home();
+	}
 
 	@GetMapping("/menus/{slug}/places")
 	MenuPlacesResponse menuPlaces(@PathVariable String slug) {
