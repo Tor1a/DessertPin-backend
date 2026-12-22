@@ -29,8 +29,9 @@ class OllamaTermClassifierTest {
 	static final String PROMPT = "너는 한국 디저트 유행을 조사하는 분류기다. 블로그 글 제목에서 뽑은 단어 목록을 받는다. "
 		+ "각 단어가 '가게에서 사 먹는 디저트 메뉴의 이름'이면 true, 아니면 false로 답한다. "
 		+ "true 예: 소금빵, 약과, 탕후루, 크룽지, 두쫀쿠(두바이 쫀득 쿠키의 줄임말). "
-		+ "false 예: 지역 이름(성수, 부산), 가게·브랜드 이름(스타벅스, 성심당), 꾸밈말(맛있는, 가득한), "
-		+ "재료·맛 이름만 있는 것(딸기, 피스타치오), 일반 낱말(후기, 웨이팅, 팝업). "
+		+ "false 예: 지역·동네·도시 이름(성수, 연남동, 전포, 파주, 춘천, 김포, 부산), 가게·브랜드 이름(스타벅스, 성심당), "
+		+ "꾸밈말(맛있는, 가득한), 재료·맛 이름만 있는 것(딸기, 피스타치오), 일반 낱말(후기, 웨이팅, 팝업). "
+		+ "먹을 수 있는 디저트가 아니면 반드시 false다. 뜻을 모르는 단어도 false다. "
 		+ "모든 단어에 대해 빠짐없이 답한다.";
 	static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -43,10 +44,14 @@ class OllamaTermClassifierTest {
 	}
 
 	private OllamaTermClassifier classifierWith(String baseUrl) {
+		return classifierWith(baseUrl, "gemma3:12b");
+	}
+
+	private OllamaTermClassifier classifierWith(String baseUrl, String model) {
 		RestClient.Builder builder = RestClient.builder();
 		server = MockRestServiceServer.bindTo(builder).build();
 		return new OllamaTermClassifier(builder,
-			new DiscoveryProperties(false, 8, 200, 5, List.of("디저트"), new DiscoveryProperties.Ollama(baseUrl, "gemma3:12b")));
+			new DiscoveryProperties(false, 8, 200, 5, List.of("디저트"), new DiscoveryProperties.Ollama(baseUrl, model)));
 	}
 
 	private static String reply(String itemsJson) {
@@ -151,7 +156,8 @@ class OllamaTermClassifierTest {
 		server.expect(requestTo(URL)).andRespond(withSuccess(
 			JSON.writeValueAsString(Map.of("message", Map.of("content", "죄송합니다"))), MediaType.APPLICATION_JSON));
 
-		assertThatThrownBy(() -> classifier.classify(List.of("머랭롤"))).isInstanceOf(ClassifierException.class);
+		assertThatThrownBy(() -> classifier.classify(List.of("머랭롤"))).isInstanceOf(ClassifierException.class)
+			.extracting(e -> ((ClassifierException) e).kind()).isEqualTo(ClassifierException.Kind.BAD_CONTENT);
 	}
 
 	@Test
@@ -159,14 +165,16 @@ class OllamaTermClassifierTest {
 		server.expect(requestTo(URL)).andRespond(withSuccess(
 			JSON.writeValueAsString(Map.of("message", Map.of("content", "{}"))), MediaType.APPLICATION_JSON));
 
-		assertThatThrownBy(() -> classifier.classify(List.of("머랭롤"))).isInstanceOf(ClassifierException.class);
+		assertThatThrownBy(() -> classifier.classify(List.of("머랭롤"))).isInstanceOf(ClassifierException.class)
+			.extracting(e -> ((ClassifierException) e).kind()).isEqualTo(ClassifierException.Kind.BAD_CONTENT);
 	}
 
 	@Test
 	void status_500이면_ClassifierException() {
 		server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 
-		assertThatThrownBy(() -> classifier.classify(List.of("머랭롤"))).isInstanceOf(ClassifierException.class);
+		assertThatThrownBy(() -> classifier.classify(List.of("머랭롤"))).isInstanceOf(ClassifierException.class)
+			.extracting(e -> ((ClassifierException) e).kind()).isEqualTo(ClassifierException.Kind.TRANSPORT);
 	}
 
 	@Test
@@ -177,6 +185,13 @@ class OllamaTermClassifierTest {
 			assertThat(empty.available()).isFalse();
 			assertThatThrownBy(() -> empty.classify(List.of("머랭롤"))).isInstanceOf(ClassifierException.class);
 			server.verify();
+		}
+	}
+
+	@Test
+	void 모델이_비면_available이_false() {
+		for (String model : new String[] {"", " ", null}) {
+			assertThat(classifierWith("http://ollama.test", model).available()).isFalse();
 		}
 	}
 

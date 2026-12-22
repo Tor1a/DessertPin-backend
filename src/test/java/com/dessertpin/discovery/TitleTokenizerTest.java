@@ -14,16 +14,22 @@ class TitleTokenizerTest {
 	}
 
 	@Test
-	void 네_글자_이상이면_끝의_조사_하나를_뗀다() {
-		assertThat(TitleTokenizer.tokens("머랭롤을 먹었다")).contains("머랭롤");
-		assertThat(TitleTokenizer.tokens("소금빵을")).contains("소금빵");
+	void 조사는_떼지_않는다() {
+		assertThat(TitleTokenizer.tokens("머랭롤을 먹었다")).contains("머랭롤을").doesNotContain("머랭롤");
+		assertThat(TitleTokenizer.tokens("소금빵을")).containsExactly("소금빵을");
 	}
 
 	@Test
-	void 세_글자_이하는_조사를_떼지_않는다() {
-		assertThat(TitleTokenizer.tokens("젤리 츄로 맛집"))
-			.contains("젤리", "츄로")
-			.doesNotContain("맛집");
+	void 조사와_같은_글자로_끝나는_메뉴_이름은_그대로_둔다() {
+		assertThat(TitleTokenizer.tokens("휘낭시에 애플파이 젤리 츄로 맛집"))
+			.containsExactly("휘낭시에", "애플파이", "젤리", "츄로");
+	}
+
+	@Test
+	void 열한_글자_이상_덩어리는_통째로_버린다() {
+		assertThat(TitleTokenizer.tokens("가나다라마바사아자차카타")).isEmpty();
+		assertThat(TitleTokenizer.tokens("가나다라마바사아자차 머랭롤")).containsExactly("가나다라마바사아자차", "머랭롤");
+		assertThat(TitleTokenizer.tokens("가나다라마바사아자차카")).isEmpty();
 	}
 
 	@Test
@@ -34,11 +40,6 @@ class TitleTokenizerTest {
 	@Test
 	void 한글이_없으면_빈_집합이다() {
 		assertThat(TitleTokenizer.tokens("ABC cake 123")).isEmpty();
-	}
-
-	@Test
-	void 조사를_뗀_결과가_제외어면_버린다() {
-		assertThat(TitleTokenizer.tokens("크리스마스를")).isEmpty();
 	}
 
 	@Test

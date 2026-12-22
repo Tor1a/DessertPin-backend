@@ -13,14 +13,11 @@ public final class TitleTokenizer {
 
 	private static final Pattern TAG = Pattern.compile("<[^>]*>");
 	private static final Pattern ENTITY = Pattern.compile("&[a-zA-Z#0-9]+;");
-	private static final Pattern HANGUL = Pattern.compile("[가-힣]{2,10}");
+	private static final Pattern HANGUL = Pattern.compile("[가-힣]+");
+	private static final int MIN_LENGTH = 2;
+	private static final int MAX_LENGTH = 10;
 	private static final Map<String, String> ENTITY_CHARS = Map.of(
 		"&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", "\"", "&#39;", "'", "&apos;", "'");
-
-	/** 긴 것부터 시도한다. */
-	private static final List<String> PARTICLES = List.of(
-		"으로", "에서", "까지", "부터", "이랑", "하고", "에게",
-		"은", "는", "이", "가", "을", "를", "의", "도", "로", "와", "과", "랑", "에");
 
 	private static final Set<String> STOP_WORDS = Set.of(
 		"디저트", "카페", "후기", "맛집", "추천", "신상", "리뷰", "방문", "내돈내산", "솔직", "메뉴", "가격", "위치",
@@ -54,26 +51,11 @@ public final class TitleTokenizer {
 		Matcher m = HANGUL.matcher(text);
 		while (m.find()) {
 			String token = m.group();
-			if (STOP_WORDS.contains(token)) {
-				continue;
-			}
-			if (token.length() >= 4) {
-				token = stripParticle(token);
-			}
-			if (token.length() < 2 || STOP_WORDS.contains(token)) {
+			if (token.length() < MIN_LENGTH || token.length() > MAX_LENGTH || STOP_WORDS.contains(token)) {
 				continue;
 			}
 			result.add(TermNormalizer.normalize(token));
 		}
 		return result;
-	}
-
-	private static String stripParticle(String token) {
-		for (String p : PARTICLES) {
-			if (token.endsWith(p)) {
-				return token.substring(0, token.length() - p.length());
-			}
-		}
-		return token;
 	}
 }

@@ -166,6 +166,123 @@ class DiscoveryServiceTest extends IntegrationTest {
 	}
 
 	@Test
+	void 답을_받은_단어는_시도_횟수가_늘지_않는다() {
+		source.willReturn("디저트", 1, 글("머랭롤", 8, TODAY, "a"));
+		classifier.menu("머랭롤");
+
+		service.runOnce();
+
+		assertThat(값("classify_attempts", "머랭롤")).isEqualTo("0");
+	}
+
+	@Test
+	void 전송_실패는_시도_횟수를_세지_않아_네_번_실패해도_다시_보낸다() {
+		source.willReturn("디저트", 1, 글("머랭롤", 8, TODAY, "a"));
+		classifier.willFail(ClassifierException.Kind.TRANSPORT);
+
+		for (int i = 0; i < 4; i++) {
+			assertThat(service.runOnce().getClassifyStatus()).isEqualTo("FAILED");
+		}
+
+		assertThat(값("classify_attempts", "머랭롤")).isEqualTo("0");
+		assertThat(classifier.received()).containsExactly("머랭롤", "머랭롤", "머랭롤", "머랭롤");
+	}
+
+	@Test
+	void 내용_실패는_시도_횟수를_올리고_세_번_뒤에는_보내지_않는다() {
+		source.willReturn("디저트", 1, 글("머랭롤", 8, TODAY, "a"));
+		classifier.willFail(ClassifierException.Kind.BAD_CONTENT);
+
+		for (int i = 0; i < 3; i++) {
+			assertThat(service.runOnce().getClassifyStatus()).isEqualTo("FAILED");
+		}
+		assertThat(service.runOnce().getClassifyStatus()).isEqualTo("OK"); // 더 보낼 단어가 없다
+
+		assertThat(값("classify_attempts", "머랭롤")).isEqualTo("3");
+		assertThat(classifier.received()).containsExactly("머랭롤", "머랭롤", "머랭롤");
+	}
+
+	private static String 단어(int i) {
+		return "가나다" + (char) ('가' + i) + "롤";
+	}
+
+	/** 단어0..44 = 건수 같음(8건) → 단어 오름차순. 10건짜리 하나를 앞에 둔다. */
+	private List<String> 단어_45개_준비() {
+		List<BlogPost> posts = new ArrayList<>();
+		List<String> terms = new ArrayList<>();
+		for (int i = 0; i < 45; i++) {
+			terms.add(단어(i));
+			posts.addAll(글(단어(i), 8, TODAY, "t" + i + "-"));
+		}
+		source.willReturn("디저트", 1, posts);
+		return terms;
+	}
+
+	@Test
+	void 단어_45개는_20_20_5개씩_건수_내림차순_단어_오름차순으로_보낸다() {
+		List<String> terms = 단어_45개_준비();
+		source.willReturn("신상 디저트", 1, 글(단어(44), 2, TODAY, "x")); // 44번이 10건이 되어 맨 앞
+		List<String> expected = new ArrayList<>();
+		expected.add(단어(44));
+		expected.addAll(terms.subList(0, 44));
+
+		DiscoveryRun run = service.runOnce();
+
+		assertThat(classifier.batches()).hasSize(3);
+		assertThat(classifier.batches().stream().map(List::size)).containsExactly(20, 20, 5);
+		assertThat(classifier.batches().stream().flatMap(List::stream)).containsExactlyElementsOf(expected);
+		assertThat(run.getTermsClassified()).isEqualTo(45);
+		assertThat(run.getClassifyStatus()).isEqualTo("OK");
+	}
+
+	@Test
+	void 두_번째_묶음이_전송_실패하면_첫_묶음만_저장하고_멈춘다() {
+		단어_45개_준비();
+		classifier.failOnCall(2, ClassifierException.Kind.TRANSPORT);
+
+		DiscoveryRun run = service.runOnce();
+
+		assertThat(classifier.batches()).hasSize(2);
+		assertThat(run.getClassifyStatus()).isEqualTo("FAILED");
+		assertThat(run.getTermsClassified()).isEqualTo(20);
+		assertThat(jdbc.queryForObject("select count(*) from discovery_terms where classification <> 'UNCLASSIFIED'",
+			Integer.class)).isEqualTo(20);
+		assertThat(jdbc.queryForObject("select sum(classify_attempts) from discovery_terms", Integer.class)).isZero();
+	}
+
+	@Test
+	void 두_번째_묶음이_내용_실패하면_나머지는_저장하고_그_묶음만_시도_횟수를_올린다() {
+		List<String> terms = 단어_45개_준비();
+		classifier.failOnCall(2, ClassifierException.Kind.BAD_CONTENT);
+
+		DiscoveryRun run = service.runOnce();
+
+		assertThat(classifier.batches()).hasSize(3);
+		assertThat(run.getClassifyStatus()).isEqualTo("FAILED");
+		assertThat(run.getTermsClassified()).isEqualTo(25);
+		for (int i = 0; i < 45; i++) {
+			boolean second = i >= 20 && i < 40;
+			assertThat(값("classify_attempts", terms.get(i))).isEqualTo(second ? "1" : "0");
+			assertThat(값("classification", terms.get(i))).isEqualTo(second ? "UNCLASSIFIED" : "NOT_MENU");
+		}
+	}
+
+	@Test
+	void 보내지_않은_단어의_답은_무시한다() {
+		source.willReturn("디저트", 1, 글("머랭롤", 8, TODAY, "a"));
+		jdbc.update("insert into discovery_terms (term, first_seen_date) values ('엉뚱한단어', ?)", TODAY);
+		jdbc.update("insert into discovery_term_daily (term_id, post_date, post_count) "
+			+ "select id, ?, 1 from discovery_terms where term = '엉뚱한단어'", java.sql.Date.valueOf(TODAY));
+		classifier.alsoAnswer("엉뚱한단어", true);
+
+		DiscoveryRun run = service.runOnce();
+
+		assertThat(run.getTermsClassified()).isEqualTo(1);
+		assertThat(값("classification", "엉뚱한단어")).isEqualTo("UNCLASSIFIED");
+		assertThat(값("classification", "머랭롤")).isEqualTo("NOT_MENU");
+	}
+
+	@Test
 	void 분류기가_꺼져_있으면_수집만_한다() {
 		source.willReturn("디저트", 1, 글("머랭롤", 8, TODAY, "a"));
 		classifier.setAvailable(false);
@@ -185,6 +302,7 @@ class DiscoveryServiceTest extends IntegrationTest {
 
 		DiscoveryRun run = service.runOnce();
 
+		assertThat(값("classify_attempts", "머랭롤")).isEqualTo("0");
 		assertThat(run.getClassifyStatus()).isEqualTo("FAILED");
 		assertThat(run.getCollectStatus()).isEqualTo("OK");
 		assertThat(건수("머랭롤")).isEqualTo(8);

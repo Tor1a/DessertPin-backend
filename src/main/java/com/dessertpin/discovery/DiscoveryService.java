@@ -4,7 +4,6 @@ import com.dessertpin.trend.TrendSourceException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.sql.Array;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -269,41 +268,61 @@ public class DiscoveryService {
 			properties.minPosts(), properties.maxClassifyPerRun());
 
 		int classified = 0;
+		boolean failed = false;
 		for (int from = 0; from < targets.size(); from += BATCH_SIZE) {
 			List<Target> batch = targets.subList(from, Math.min(from + BATCH_SIZE, targets.size()));
 			Map<String, Long> idByTerm = new LinkedHashMap<>();
 			batch.forEach(t -> idByTerm.put(t.term(), t.id()));
-			tx.executeWithoutResult(s -> jdbc.update(
-				"update discovery_terms set classify_attempts = classify_attempts + 1 where id = any(?)",
-				ps -> ps.setArray(1, idArray(ps.getConnection(), batch))));
 
 			Map<String, Boolean> answers;
 			try {
 				answers = classifier.classify(new ArrayList<>(idByTerm.keySet()));
 			}
-			catch (RuntimeException e) { // 응답 본문이 섞일 수 있어 메시지는 남기지 않는다.
+			catch (ClassifierException e) { // 응답 본문이 섞일 수 있어 메시지는 남기지 않는다.
+				failed = true;
+				if (e.kind() == ClassifierException.Kind.TRANSPORT) { // 응답을 못 받았으니 시도 횟수는 세지 않고 멈춘다.
+					log.warn("후보 분류 중단: kind=TRANSPORT");
+					break;
+				}
+				log.warn("후보 분류 묶음 실패: kind=BAD_CONTENT");
+				tx.executeWithoutResult(s -> bumpAttempts(batch.stream().map(Target::id).toList()));
+				continue;
+			}
+			catch (RuntimeException e) {
 				log.warn("후보 분류 중단: type={}", e.getClass().getSimpleName());
-				return new Classified(classified, "FAILED");
+				failed = true;
+				break;
 			}
 			Timestamp now = Timestamp.from(clock.instant());
 			String name = classifier.name();
 			List<Object[]> rows = new ArrayList<>();
+			List<Long> unanswered = new ArrayList<>();
 			for (Map.Entry<String, Long> entry : idByTerm.entrySet()) { // 보내지 않은 단어의 답은 무시한다.
 				Boolean menu = answers == null ? null : answers.get(entry.getKey());
 				if (menu != null) {
 					rows.add(new Object[] { menu ? Classification.MENU.name() : Classification.NOT_MENU.name(), now,
 						name, entry.getValue() });
 				}
+				else {
+					unanswered.add(entry.getValue());
+				}
 			}
-			tx.executeWithoutResult(s -> jdbc.batchUpdate("update discovery_terms set classification = ?, "
-				+ "classified_at = ?, classifier = ? where id = ?", rows));
+			tx.executeWithoutResult(s -> {
+				jdbc.batchUpdate("update discovery_terms set classification = ?, classified_at = ?, classifier = ? "
+					+ "where id = ?", rows);
+				bumpAttempts(unanswered);
+			});
 			classified += rows.size();
 		}
-		return new Classified(classified, "OK");
+		return new Classified(classified, failed ? "FAILED" : "OK");
 	}
 
-	private static Array idArray(java.sql.Connection con, List<Target> batch) throws java.sql.SQLException {
-		return con.createArrayOf("bigint", batch.stream().map(Target::id).toArray());
+	private void bumpAttempts(List<Long> ids) {
+		if (ids.isEmpty()) {
+			return;
+		}
+		jdbc.update("update discovery_terms set classify_attempts = classify_attempts + 1 where id = any(?)",
+			ps -> ps.setArray(1, ps.getConnection().createArrayOf("bigint", ids.toArray())));
 	}
 
 	// ---- 정리 ----

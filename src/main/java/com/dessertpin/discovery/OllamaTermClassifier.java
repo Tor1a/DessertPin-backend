@@ -26,8 +26,9 @@ public class OllamaTermClassifier implements TermClassifier {
 	static final String SYSTEM_PROMPT = "너는 한국 디저트 유행을 조사하는 분류기다. 블로그 글 제목에서 뽑은 단어 목록을 받는다. "
 		+ "각 단어가 '가게에서 사 먹는 디저트 메뉴의 이름'이면 true, 아니면 false로 답한다. "
 		+ "true 예: 소금빵, 약과, 탕후루, 크룽지, 두쫀쿠(두바이 쫀득 쿠키의 줄임말). "
-		+ "false 예: 지역 이름(성수, 부산), 가게·브랜드 이름(스타벅스, 성심당), 꾸밈말(맛있는, 가득한), "
-		+ "재료·맛 이름만 있는 것(딸기, 피스타치오), 일반 낱말(후기, 웨이팅, 팝업). "
+		+ "false 예: 지역·동네·도시 이름(성수, 연남동, 전포, 파주, 춘천, 김포, 부산), 가게·브랜드 이름(스타벅스, 성심당), "
+		+ "꾸밈말(맛있는, 가득한), 재료·맛 이름만 있는 것(딸기, 피스타치오), 일반 낱말(후기, 웨이팅, 팝업). "
+		+ "먹을 수 있는 디저트가 아니면 반드시 false다. 뜻을 모르는 단어도 false다. "
 		+ "모든 단어에 대해 빠짐없이 답한다.";
 
 	private static final Map<String, Object> FORMAT = Map.of(
@@ -74,7 +75,7 @@ public class OllamaTermClassifier implements TermClassifier {
 
 	@Override
 	public boolean available() {
-		return hasText(baseUrl);
+		return hasText(baseUrl) && hasText(model);
 	}
 
 	@Override
@@ -85,7 +86,7 @@ public class OllamaTermClassifier implements TermClassifier {
 	@Override
 	public Map<String, Boolean> classify(List<String> terms) {
 		if (!available()) {
-			throw new ClassifierException("Ollama 주소가 설정되지 않았습니다");
+			throw new ClassifierException("Ollama 설정이 없습니다", ClassifierException.Kind.TRANSPORT);
 		}
 		Map<String, Boolean> result = new LinkedHashMap<>();
 		for (int from = 0; from < terms.size(); from += CHUNK_SIZE) {
@@ -96,6 +97,7 @@ public class OllamaTermClassifier implements TermClassifier {
 	}
 
 	private void classifyChunk(List<String> chunk, Map<String, Boolean> result) {
+		String raw;
 		StringBuilder text = new StringBuilder("단어 목록:");
 		for (String term : chunk) {
 			text.append("\n- ").append(term);
@@ -109,12 +111,22 @@ public class OllamaTermClassifier implements TermClassifier {
 				Map.of("role", "system", "content", SYSTEM_PROMPT),
 				Map.of("role", "user", "content", text.toString())));
 		try {
-			String raw = client.post()
+			raw = client.post()
 				.uri("/api/chat")
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(body)
 				.retrieve()
 				.body(String.class);
+		}
+		catch (RestClientResponseException e) {
+			throw new ClassifierException("Ollama 분류 실패: status=" + e.getStatusCode().value(),
+				ClassifierException.Kind.TRANSPORT);
+		}
+		catch (Exception e) { // 연결 실패, 시간 초과, I/O 오류
+			throw new ClassifierException("Ollama 분류 실패: " + e.getClass().getSimpleName(),
+				ClassifierException.Kind.TRANSPORT);
+		}
+		try {
 			Chat chat = raw == null || raw.isBlank() ? null : JSON.readValue(raw, Chat.class);
 			if (chat == null || chat.message() == null || !hasText(chat.message().content())) {
 				throw new IllegalStateException("응답에 message.content가 없습니다");
@@ -134,12 +146,10 @@ public class OllamaTermClassifier implements TermClassifier {
 					result.putIfAbsent(term, item.menu());
 				}
 			}
-		} catch (RestClientResponseException e) {
-			throw new ClassifierException("Ollama 분류 실패: status=" + e.getStatusCode().value());
-		} catch (ClassifierException e) {
-			throw e;
-		} catch (Exception e) {
-			throw new ClassifierException("Ollama 분류 실패: " + e.getClass().getSimpleName());
+		}
+		catch (Exception e) {
+			throw new ClassifierException("Ollama 응답 해석 실패: " + e.getClass().getSimpleName(),
+				ClassifierException.Kind.BAD_CONTENT);
 		}
 	}
 
