@@ -4,6 +4,9 @@ import com.dessertpin.area.AreaInUseException;
 import com.dessertpin.area.AreaNotFoundException;
 import com.dessertpin.area.DuplicateAreaException;
 import com.dessertpin.area.UnknownAreaException;
+import com.dessertpin.discovery.DiscoveryAlreadyDecidedException;
+import com.dessertpin.discovery.DiscoveryAlreadyRunningException;
+import com.dessertpin.discovery.DiscoveryNotFoundException;
 import com.dessertpin.menu.DuplicateMenuException;
 import com.dessertpin.menu.DuplicateTermException;
 import com.dessertpin.menu.InvalidTermException;
@@ -186,6 +189,23 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(AreaInUseException.class)
 	ResponseEntity<ApiError> areaInUse(AreaInUseException e) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("AREA_IN_USE", e.getMessage()));
+	}
+
+	@ExceptionHandler(DiscoveryNotFoundException.class)
+	ResponseEntity<ApiError> discoveryNotFound(DiscoveryNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("DISCOVERY_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(DiscoveryAlreadyDecidedException.class)
+	ResponseEntity<ApiError> discoveryAlreadyDecided(DiscoveryAlreadyDecidedException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiError("DISCOVERY_ALREADY_DECIDED", e.getMessage()));
+	}
+
+	@ExceptionHandler(DiscoveryAlreadyRunningException.class)
+	ResponseEntity<ApiError> discoveryAlreadyRunning(DiscoveryAlreadyRunningException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiError("DISCOVERY_ALREADY_RUNNING", e.getMessage()));
 	}
 
 	@ExceptionHandler(TrendSourceException.class)

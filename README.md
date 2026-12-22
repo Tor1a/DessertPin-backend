@@ -98,6 +98,11 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
 | `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지) |
 | `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |
+| `GET /api/admin/discoveries` | 새로 발견된 후보 목록(최근 7일 건수 내림차순)과 마지막 실행 기록, 실행 중 여부 |
+| `POST /api/admin/discoveries/run` | 후보 발견을 지금 실행(202). 이미 실행 중이면 409 `DISCOVERY_ALREADY_RUNNING` |
+| `POST /api/admin/discoveries/{id}/register` | 후보를 새 후보 메뉴로 등록(`{name, slug}`, 201 `{menuId}`). 단어가 이름과 다르면 표기로도 추가한다 |
+| `POST /api/admin/discoveries/{id}/merge` | 후보를 기존 메뉴의 표기로 추가(`{menuId}`, 200 `{menuId}`) |
+| `POST /api/admin/discoveries/{id}/dismiss` | 후보 무시(204). 세 결정 모두 이미 결정된 후보면 409 `DISCOVERY_ALREADY_DECIDED`, 없는 후보면 404 `DISCOVERY_NOT_FOUND` |
 | `GET /api/public/menus[?status=]` | 공개 메뉴 목록 |
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
 
@@ -109,3 +114,16 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 - 급상승 규칙: 최근 7일 평균이 0보다 크고, 직전 28일 평균이 0이거나 그 2배 이상이면 급상승이다. 급상승이면 외부 수요 신호(출처 `naver-datalab`)를 기록하며, 같은 메뉴의 직전 자동 신호와 관측 시작일이 28일 미만이면 다시 기록하지 않는다(기록 시각은 신호가 아니라 검색 추이 결과에 남기므로 운영자가 신호를 지워도 28일간 다시 쌓이지 않는다). 자동 승격은 하지 않는다.
 - API 키가 없으면 서버는 정상 기동하고 예약 작업은 조용히 건너뛰며, 관리자 [지금 조회]는 키가 없다는 오류를 돌려준다.
 - 키는 네이버 클라우드 플랫폼 콘솔 → NAVER API HUB에서 발급한다.
+
+## 후보 발견
+
+- 매일 05:40(한국 시간)에 네이버 블로그 검색으로 디저트 관련 글 제목을 모아, 아직 메뉴가 아닌 새 단어를 찾는다. 같은 글은 여러 질의·여러 날에 나와도 건수를 한 번만 센다.
+- 모은 단어는 로컬 LLM(Ollama)이 메뉴 이름인지 아닌지 분류한다. 네이버 수집이 실패해도 분류는 진행하고, Ollama가 꺼져 있어도 수집한 내용은 저장한다.
+- 관리자 화면 목록에는 메뉴로 분류되고, 최근 7일(오늘 포함) 글이 `min-posts`건 이상이며, 아직 결정하지 않았고, 이미 등록된 메뉴 이름·별칭이 아닌 단어만 올라온다. 운영자는 [등록]·[별칭으로]·[무시] 중 하나를 고르고, 결정은 되돌릴 수 없다. 신호는 자동으로 기록하지 않는다.
+- 예약 실행과 관리자 [지금 실행]은 같은 실행기를 쓰므로 동시에 둘이 돌지 않는다. 네이버 API 키(`NAVER_API_HUB_CLIENT_ID`·`NAVER_API_HUB_CLIENT_SECRET`)가 없으면 수집은 건너뛴다.
+- 환경 변수(기본값은 `application.yml`):
+  - `DISCOVERY_SCHEDULE_ENABLED`: 예약 실행 켜기(기본 `true`)
+  - `DISCOVERY_MIN_POSTS`: 목록에 올리는 최소 글 건수(기본 8)
+  - `OLLAMA_BASE_URL`: 분류에 쓸 Ollama 주소(비우면 분류를 건너뜀). 예: `http://<내부-주소>:11434`
+  - `OLLAMA_MODEL`: 분류 모델 이름
+- Ollama 주소는 내부 네트워크에서만 접근되는 주소를 쓴다. 인터넷에 공개된 주소를 넣지 않는다.
