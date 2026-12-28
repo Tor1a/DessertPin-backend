@@ -151,8 +151,8 @@ class MenuPromotionTest extends IntegrationTest {
 	@Test
 	void 유효기간_안의_공급_신호는_승격에_센다() throws Exception {
 		int id = menu();
-		signal(id, "SUPPLY", "store:a", daysAgo(59));
-		signal(id, "SUPPLY", "store:b", daysAgo(59));
+		signal(id, "SUPPLY", "store:a", daysAgo(14));
+		signal(id, "SUPPLY", "store:b", daysAgo(14));
 		signal(id, "EXTERNAL_DEMAND", null);
 		promote(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("TRENDING"));
 	}
@@ -194,7 +194,7 @@ class MenuPromotionTest extends IntegrationTest {
 			signal(id, "EXTERNAL_DEMAND", null);
 		}
 		promote(fresh).andExpect(status().isOk());
-		clock.advance(Duration.ofDays(31));
+		clock.advance(Duration.ofDays(8));
 		rejected(stale, "공급");
 	}
 

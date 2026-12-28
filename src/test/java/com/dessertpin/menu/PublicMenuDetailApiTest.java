@@ -1,9 +1,11 @@
 package com.dessertpin.menu;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.dessertpin.support.AdminLogin;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -81,7 +84,7 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.statusReason").value("방송에 나왔어요"))
 				.andExpect(jsonPath("$.evidence.search").value((Object) null))
 				.andExpect(jsonPath("$.evidence.newLaunchStoreCount").value(0))
-				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(60));
+				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(15));
 	}
 
 	@Test
@@ -113,15 +116,15 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 		UUID first = store("개인1", "INDEPENDENT");
 		supply(id, "store:" + first, 1);
 		supply(id, "store:" + first, 2);
-		supply(id, "store:" + store("개인2", "INDEPENDENT"), 59);
+		supply(id, "store:" + store("개인2", "INDEPENDENT"), 14);
 		supply(id, "store:" + store("체인", "CHAIN"), 1);
 		supply(id, "cafe.manual", 1);
 		supply(id, "store:not-a-uuid", 1);
-		supply(id, "store:" + store("개인3", "INDEPENDENT"), 61);
+		supply(id, "store:" + store("개인3", "INDEPENDENT"), 16);
 
 		detail()
 				.andExpect(jsonPath("$.evidence.newLaunchStoreCount").value(2))
-				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(60));
+				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(15));
 	}
 
 	void snapshot(int menuId, LocalDate endDate, Double riseRatio) {
@@ -155,6 +158,31 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void searchEvidenceIncludesEightWeeksOldestFirst() throws Exception {
+		int id = menu("TRENDING");
+		LocalDate end = TODAY.minusDays(1);
+		snapshot(id, end, 3.24);
+		jdbc.update("update menu_trend_snapshots set weekly_averages = array[1,2,3,4,5,6,7,8]::double precision[]");
+
+		detail()
+				.andExpect(jsonPath("$.evidence.search.weekly.length()").value(8))
+				.andExpect(jsonPath("$.evidence.search.weekly[0].from").value(end.minusDays(55).toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[0].to").value(end.minusDays(49).toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[0].avg").value(1.0))
+				.andExpect(jsonPath("$.evidence.search.weekly[7].from").value(end.minusDays(6).toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[7].to").value(end.toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[7].avg").value(8.0));
+	}
+
+	@Test
+	void staleSearchHasNoWeekly() throws Exception {
+		int id = menu("TRENDING");
+		snapshot(id, TODAY.minusDays(15), 3.24);
+
+		detail().andExpect(jsonPath("$.evidence.search").value((Object) null));
+	}
+
+	@Test
 	void 보관_메뉴는_근거가_null() throws Exception {
 		int id = menu("ARCHIVED");
 		jdbc.update("update menus set description = '추억의 맛' where id = ?", id);
@@ -166,6 +194,71 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.status").value("ARCHIVED"))
 				.andExpect(jsonPath("$.description").value("추억의 맛"))
 				.andExpect(jsonPath("$.statusSince").isString());
+	}
+
+	void changeStatus(AdminLogin admin, int menuId, String next, String reason) throws Exception {
+		mvc.perform(admin.auth(patch("/api/admin/menus/" + menuId + "/status")).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"status\":\"" + next + "\",\"publicReason\":\"" + reason + "\"}"))
+				.andExpect(status().isOk());
+	}
+
+	void change(int menuId, String from, String to, String reason, Instant changedAt) {
+		jdbc.update("insert into menu_status_changes(menu_id, from_status, to_status, public_reason, changed_at)"
+				+ " values (?, ?, ?, ?, ?)", menuId, from, to, reason, Timestamp.from(changedAt));
+	}
+
+	@Test
+	void statusHistoryNewestFirstWithFirstPublicFlag() throws Exception {
+		int id = menu("CANDIDATE");
+		jdbc.update("insert into menu_signals(menu_id, signal_type, observed_at) values (?, 'EXTERNAL_DEMAND', ?)",
+				id, Timestamp.from(NOW));
+		supply(id, "cafe.a", 0);
+		supply(id, "cafe.b", 0);
+		AdminLogin admin = AdminLogin.login(mvc);
+		changeStatus(admin, id, "TRENDING", "A");
+		clock.set(NOW.plus(Duration.ofDays(1)));
+		changeStatus(admin, id, "STEADY", "B");
+
+		detail()
+				.andExpect(jsonPath("$.statusHistory.length()").value(2))
+				.andExpect(jsonPath("$.statusHistory[0].status").value("STEADY"))
+				.andExpect(jsonPath("$.statusHistory[0].changedAt").value("2026-12-28T15:30:00Z"))
+				.andExpect(jsonPath("$.statusHistory[0].reason").value("B"))
+				.andExpect(jsonPath("$.statusHistory[0].firstPublic").value(false))
+				.andExpect(jsonPath("$.statusHistory[1].status").value("TRENDING"))
+				.andExpect(jsonPath("$.statusHistory[1].changedAt").value("2026-12-27T15:30:00Z"))
+				.andExpect(jsonPath("$.statusHistory[1].reason").value("A"))
+				.andExpect(jsonPath("$.statusHistory[1].firstPublic").value(true));
+	}
+
+	@Test
+	void statusHistoryEmptyWhenNoChanges() throws Exception {
+		menu("TRENDING");
+
+		detail()
+				.andExpect(jsonPath("$.statusHistory").isArray())
+				.andExpect(jsonPath("$.statusHistory").isEmpty());
+	}
+
+	@Test
+	void statusHistoryCapsAt20() throws Exception {
+		int id = menu("TRENDING");
+		for (int i = 1; i <= 22; i++) {
+			change(id, "STEADY", "FADING", "r" + i, NOW.minus(Duration.ofDays(30 - i)));
+		}
+
+		detail()
+				.andExpect(jsonPath("$.statusHistory.length()").value(20))
+				.andExpect(jsonPath("$.statusHistory[0].reason").value("r22"))
+				.andExpect(jsonPath("$.statusHistory[19].reason").value("r3"));
+	}
+
+	@Test
+	void statusHistoryHidesCandidateStage() throws Exception {
+		int id = menu("TRENDING");
+		change(id, "TRENDING", "CANDIDATE", "비공개", NOW);
+
+		detail().andExpect(jsonPath("$.statusHistory").isEmpty());
 	}
 
 	@Test

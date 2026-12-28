@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.menu.dto.AdminMenuDetailResponse;
+import com.dessertpin.menu.dto.PublicStatusChange;
 import com.dessertpin.menu.photo.MenuPhotoService;
 import com.dessertpin.menu.photo.MenuPhotoStore;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
@@ -157,6 +158,14 @@ public class MenuService {
 	/** 가장 최근 기록이 현재 단계의 것일 때만 그 사유. 예전 단계의 사유는 따라붙지 않는다. */
 	public Optional<String> currentStatusReason(Menu menu) {
 		return currentStatusChange(menu).map(MenuStatusChange::getPublicReason);
+	}
+
+	/** 최근 것부터 최대 20건. 후보 단계로의 기록은 공개하지 않는다. */
+	public List<PublicStatusChange> publicStatusHistory(Menu menu) {
+		return statusChanges.findTop20ByMenuIdOrderByChangedAtDescIdDesc(menu.getId()).stream()
+				.filter(change -> change.getToStatus() != MenuStatus.CANDIDATE)
+				.map(PublicStatusChange::from)
+				.toList();
 	}
 
 	private Optional<MenuStatusChange> currentStatusChange(Menu menu) {

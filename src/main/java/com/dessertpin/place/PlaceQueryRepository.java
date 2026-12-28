@@ -51,6 +51,12 @@ public class PlaceQueryRepository {
 				instant(rs, "last_verified_at"), instant(rs, "published_at")), menuId);
 	}
 
+	/** 모든 상권. 이름순, 같으면 slug순. */
+	List<AreaRef> findAreas() {
+		return jdbc.query("select slug, name from areas order by name collate \"C\", slug",
+				(rs, i) -> new AreaRef(rs.getString("slug"), rs.getString("name")));
+	}
+
 	/** 매장별 상권. 상권 이름순, 같으면 slug순. 상권이 없는 매장은 맵에 없다. */
 	public Map<UUID, List<AreaRef>> findAreasOfStores(Collection<UUID> storeIds) {
 		Map<UUID, List<AreaRef>> areas = new HashMap<>();

@@ -10,9 +10,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -34,7 +36,11 @@ public class MenuEvidenceService {
 	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
 	public record Search(double recentAvg, double baselineAvg, Double riseRatio, LocalDate recentFrom,
-			LocalDate recentTo, String source) {
+			LocalDate recentTo, String source, List<Week> weekly) {
+	}
+
+	/** 7일 구간(from~to)의 검색 관심도 평균. */
+	public record Week(LocalDate from, LocalDate to, double avg) {
 	}
 
 	public record MenuEvidence(Search search, int newLaunchStoreCount, long newLaunchWindowDays) {
@@ -64,7 +70,18 @@ public class MenuEvidenceService {
 
 	private static Search toSearch(MenuTrendSnapshot s) {
 		return new Search(s.getRecentAvg(), s.getBaselineAvg(), s.getRiseRatio(),
-				s.getEndDate().minusDays(SEARCH_RECENT_DAYS - 1), s.getEndDate(), SEARCH_SOURCE_NAME);
+				s.getEndDate().minusDays(SEARCH_RECENT_DAYS - 1), s.getEndDate(), SEARCH_SOURCE_NAME,
+				weekly(s.getWeeklyAverages(), s.getEndDate()));
+	}
+
+	/** 주간 평균은 오래된 주부터이고 마지막 주가 endDate에 끝난다. */
+	private static List<Week> weekly(List<Double> averages, LocalDate endDate) {
+		return IntStream.range(0, averages.size())
+				.mapToObj(i -> {
+					LocalDate to = endDate.minusDays(7L * (averages.size() - 1 - i));
+					return new Week(to.minusDays(6), to, averages.get(i));
+				})
+				.toList();
 	}
 
 	/** 인정된 공급 신호 가운데 조사에서 온 것(store: 키)의 개인 매장 수. */

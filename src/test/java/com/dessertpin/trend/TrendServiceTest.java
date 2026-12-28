@@ -371,7 +371,7 @@ class TrendServiceTest extends IntegrationTest {
 	}
 
 	@Test
-	void 급상승_신호는_판정일부터_30일_동안_인정한다() {
+	void 급상승_신호는_판정일부터_7일_동안_인정한다() {
 		int id = menu("두쫀쿠", "dujjonku");
 		stub.willReturn(series(YESTERDAY, 10, 40));
 		service.refresh(id);
@@ -379,10 +379,10 @@ class TrendServiceTest extends IntegrationTest {
 		Instant judgedDay = Instant.parse("2026-12-19T15:00:00Z"); // 끝날 12-20 한국 자정
 		SignalResponse signal = onlySignal(id);
 		assertThat(signal.standing()).isEqualTo(SignalStanding.COUNTED);
-		assertThat(signal.expiresAt()).isEqualTo(judgedDay.plus(Duration.ofDays(30)));
-		clock.set(judgedDay.plus(Duration.ofDays(29)));
+		assertThat(signal.expiresAt()).isEqualTo(judgedDay.plus(Duration.ofDays(7)));
+		clock.set(judgedDay.plus(Duration.ofDays(6)));
 		assertThat(onlySignal(id).standing()).isEqualTo(SignalStanding.COUNTED);
-		clock.set(judgedDay.plus(Duration.ofDays(30)));
+		clock.set(judgedDay.plus(Duration.ofDays(7)));
 		assertThat(onlySignal(id).standing()).isEqualTo(SignalStanding.EXPIRED);
 	}
 

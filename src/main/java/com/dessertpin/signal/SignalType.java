@@ -12,6 +12,6 @@ public enum SignalType {
 
 	/** 관찰 시각부터 승격 근거로 인정하는 기간. 운영하며 조정한다. */
 	public Duration validity() {
-		return Duration.ofDays(this == SUPPLY ? 60 : 30);
+		return Duration.ofDays(this == SUPPLY ? 15 : 7);
 	}
 }

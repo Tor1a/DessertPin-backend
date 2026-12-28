@@ -100,20 +100,20 @@ class PromotionRuleTest {
 	}
 
 	@Test
-	void 공급은_60일이_되면_만료된다() {
-		MenuSignal valid = signal(SignalType.SUPPLY, "a", null, daysAgo(59), 1L);
-		MenuSignal expired = signal(SignalType.SUPPLY, "b", null, daysAgo(60), 2L);
+	void 공급은_15일이_되면_만료된다() {
+		MenuSignal valid = signal(SignalType.SUPPLY, "a", null, daysAgo(14), 1L);
+		MenuSignal expired = signal(SignalType.SUPPLY, "b", null, daysAgo(15), 2L);
 		assertThat(standings(valid, expired)).containsExactly(COUNTED, EXPIRED);
 		assertThat(evaluate(valid).judged().get(0).expiresAt())
-			.isEqualTo(valid.getObservedAt().plus(Duration.ofDays(60)));
+			.isEqualTo(valid.getObservedAt().plus(Duration.ofDays(15)));
 	}
 
 	@Test
-	void 수요와_관찰은_30일이_되면_만료된다() {
+	void 수요와_관찰은_7일이_되면_만료된다() {
 		for (SignalType type : new SignalType[] { SignalType.EXTERNAL_DEMAND, SignalType.INTERNAL_DEMAND,
 				SignalType.OBSERVATION }) {
-			assertThat(standings(signal(type, "a", null, daysAgo(29), 1L))).containsExactly(COUNTED);
-			assertThat(standings(signal(type, "a", null, daysAgo(30), 1L))).containsExactly(EXPIRED);
+			assertThat(standings(signal(type, "a", null, daysAgo(6), 1L))).containsExactly(COUNTED);
+			assertThat(standings(signal(type, "a", null, daysAgo(7), 1L))).containsExactly(EXPIRED);
 		}
 	}
 
@@ -167,17 +167,17 @@ class PromotionRuleTest {
 
 	@Test
 	void 공급과_관찰_중_먼저_관찰된_쪽이_원본이다() {
-		PromotionRule.Evaluation result = evaluate(signal(SignalType.SUPPLY, "cafe.a", null, daysAgo(5), 1L),
-				signal(SignalType.OBSERVATION, "cafe.a", null, daysAgo(10), 2L));
+		PromotionRule.Evaluation result = evaluate(signal(SignalType.SUPPLY, "cafe.a", null, daysAgo(3), 1L),
+				signal(SignalType.OBSERVATION, "cafe.a", null, daysAgo(5), 2L));
 		assertThat(result.judged()).extracting(PromotionRule.Judged::standing).containsExactly(DUPLICATE, COUNTED);
 		assertThat(result.judged().get(0).duplicateOfId()).isEqualTo(2L);
 	}
 
 	@Test
 	void 같은_집계_기간의_수요는_하나만_원본이다() {
-		Instant morning = Instant.parse("2026-12-20T15:00:00Z");
-		Instant evening = Instant.parse("2026-12-21T14:59:00Z");
-		Instant nextDay = Instant.parse("2026-12-21T15:00:00Z");
+		Instant morning = Instant.parse("2026-12-25T15:00:00Z");
+		Instant evening = Instant.parse("2026-12-26T14:59:00Z");
+		Instant nextDay = Instant.parse("2026-12-26T15:00:00Z");
 		assertThat(standings(signal(SignalType.EXTERNAL_DEMAND, "naver-datalab", null, morning, 1L),
 				signal(SignalType.EXTERNAL_DEMAND, "naver-datalab", null, evening, 2L),
 				signal(SignalType.EXTERNAL_DEMAND, "naver-datalab", null, nextDay, 3L)))

@@ -40,6 +40,7 @@ public class PublicMenuController {
 	PublicMenuDetailResponse get(@PathVariable String slug) {
 		Menu menu = service.findPublicBySlug(slug).orElseThrow(() -> new MenuNotFoundException(slug));
 		return PublicMenuDetailResponse.of(menu, service.currentPhoto(menu).orElse(null),
-				service.currentStatusReason(menu).orElse(null), evidenceService.evidence(menu));
+				service.currentStatusReason(menu).orElse(null), evidenceService.evidence(menu),
+				service.publicStatusHistory(menu));
 	}
 }
