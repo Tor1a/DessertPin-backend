@@ -1,5 +1,6 @@
 package com.dessertpin.place;
 
+import com.dessertpin.menu.chain.ChainMatchType;
 import com.dessertpin.place.dto.AreaRef;
 import com.dessertpin.place.dto.ChainNote;
 import com.dessertpin.place.dto.HomeResponse.AreaArrivals;
@@ -96,12 +97,13 @@ public class PlaceQueryRepository {
 
 	public List<ChainNote> findChainNotes(int menuId) {
 		return jdbc.query("""
-				select brand_name, source_url, checked_on
+				select brand_name, source_url, checked_on, product_name, match_type
 				from menu_chain_notes
 				where menu_id = ?
 				order by checked_on desc, brand_name collate "C"
 				""", (rs, i) -> new ChainNote(rs.getString("brand_name"), rs.getString("source_url"),
-				rs.getObject("checked_on", LocalDate.class)), menuId);
+				rs.getObject("checked_on", LocalDate.class), rs.getString("product_name"),
+				ChainMatchType.valueOf(rs.getString("match_type"))), menuId);
 	}
 
 	/** since 이후에 유행이 시작된 TRENDING 메뉴를 최신순으로 10개까지. */

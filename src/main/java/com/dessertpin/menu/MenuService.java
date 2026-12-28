@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import com.dessertpin.menu.chain.ChainNoteService;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.menu.dto.AdminMenuDetailResponse;
 import com.dessertpin.menu.dto.PublicStatusChange;
@@ -38,6 +39,7 @@ public class MenuService {
 	private final JdbcTemplate jdbc;
 	private final PublicPaths publicPaths;
 	private final MenuPhotoStore photos;
+	private final ChainNoteService chainNotes;
 
 	@Transactional
 	public Menu create(String name, String slug) {
@@ -193,13 +195,13 @@ public class MenuService {
 		}
 	}
 
-	/** 메뉴, 표기, 신호, 현재 단계의 사유, 사진 정보(바이트 제외)를 쿼리 하나씩으로 읽는다. */
+	/** 메뉴, 표기, 신호, 현재 단계의 사유, 사진 정보(바이트 제외), 체인 판매 정보를 쿼리 하나씩으로 읽는다. */
 	public AdminMenuDetailResponse detail(Integer id) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
 				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), currentStatusReason(menu).orElse(null),
 				currentPhoto(menu).orElse(null),
-				Instant.now(clock));
+				chainNotes.list(id), Instant.now(clock));
 	}
 
 	/** 사진 바이트는 읽지 않고 주소와 출처만 만든다. */
