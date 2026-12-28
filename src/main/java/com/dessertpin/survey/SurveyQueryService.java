@@ -60,14 +60,25 @@ public class SurveyQueryService {
 		return new SurveyResponse(menus, rows, counts);
 	}
 
+	/** 조사 대상 매장 수와 기한 지난 매장 목록. 둘은 같은 조회 결과와 같은 시각을 기준으로 한다. */
+	public record DueSummary(SurveyCounts counts, List<Store> dueStores) {
+	}
+
+	/** areaId가 null이면 전체 상권. */
+	public DueSummary dueSummary(Integer areaId) {
+		List<Store> all = surveyableStores(areaId);
+		Instant now = clock.instant();
+		return new DueSummary(count(all, now), due(all, now));
+	}
+
 	/** 기한 지난 조사 대상 매장. areaId가 null이면 전체 상권. */
 	public List<Store> dueStores(Integer areaId) {
-		return due(surveyableStores(areaId), clock.instant());
+		return dueSummary(areaId).dueStores();
 	}
 
 	/** 조사 대상 매장 수. areaId가 null이면 전체 상권. */
 	public SurveyCounts counts(Integer areaId) {
-		return count(surveyableStores(areaId), clock.instant());
+		return dueSummary(areaId).counts();
 	}
 
 	private List<Store> surveyableStores(Integer areaId) {

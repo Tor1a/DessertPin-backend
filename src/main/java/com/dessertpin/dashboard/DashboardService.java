@@ -40,8 +40,9 @@ public class DashboardService {
 	}
 
 	private DashboardResponse.Survey survey() {
-		SurveyCounts counts = surveys.counts(null);
-		List<DashboardResponse.DueStore> top = surveys.dueStores(null).stream()
+		SurveyQueryService.DueSummary summary = surveys.dueSummary(null);
+		SurveyCounts counts = summary.counts();
+		List<DashboardResponse.DueStore> top = summary.dueStores().stream()
 				.limit(TOP_STORES)
 				.map(s -> new DashboardResponse.DueStore(s.getId(), s.getName(), s.getLastCheckedAt(),
 						SurveyDue.dueAt(s)))
