@@ -11,7 +11,7 @@ public final class DbCleaner {
 	public static void clean(JdbcTemplate jdbc) {
 		jdbc.execute("TRUNCATE reports, arrival_alerts, search_events, menu_checks, store_menus, "
 			+ "discovery_runs, discovery_term_daily, discovery_terms, discovery_posts, "
-			+ "menu_chain_notes, menu_signals, menu_trend_snapshots, menu_terms, store_areas, stores, areas, menus "
+			+ "menu_photos, menu_status_changes, menu_chain_notes, menu_signals, menu_trend_snapshots, menu_terms, store_areas, stores, areas, menus "
 			+ "RESTART IDENTITY CASCADE");
 	}
 }

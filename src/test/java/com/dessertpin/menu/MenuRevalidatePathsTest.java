@@ -47,7 +47,7 @@ class MenuRevalidatePathsTest extends IntegrationTest {
 
 	@Test
 	void slug를_바꾸면_이전과_새_상권_경로를_모두_재생성한다() {
-		service.update(menu, new UpdateMenuRequest(null, "dujjonku-new"));
+		service.update(menu, new UpdateMenuRequest(null, "dujjonku-new", null, null, null));
 		assertThat(revalidator.calls()).hasSize(1);
 		assertThat(revalidator.calls().get(0)).containsExactlyInAnyOrder("/", "/menus/dujjonku",
 				"/menus/dujjonku-new", "/sinjung/dujjonku", "/sinjung/dujjonku-new");

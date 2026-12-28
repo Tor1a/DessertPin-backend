@@ -62,9 +62,6 @@ public class MenuService {
 		String oldSlug = menu.getSlug();
 		boolean nameChanged = patch.name() != null && !patch.name().equals(oldName);
 		boolean slugChanged = patch.slug() != null && !patch.slug().equals(oldSlug);
-		if (!nameChanged && !slugChanged) {
-			return menu;
-		}
 		if (nameChanged && repository.existsByName(patch.name())) {
 			throw new DuplicateMenuException("이미 있는 메뉴 이름입니다: " + patch.name());
 		}
@@ -90,13 +87,20 @@ public class MenuService {
 		if (slugChanged) {
 			menu.changeSlug(patch.slug());
 		}
+		boolean introChanged = menu.changeIntro(patch.description(), patch.ingredients(), patch.textures());
+		if (!nameChanged && !slugChanged && !introChanged) {
+			return menu;
+		}
 		try {
 			repository.flush();
 		} catch (DataIntegrityViolationException e) {
 			throw new DuplicateMenuException("이미 있는 메뉴입니다.", e);
 		}
 		if (menu.getStatus().hasPublicPage()) {
-			events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenuRenamed(menu, oldSlug)));
+			List<String> paths = nameChanged || slugChanged
+					? publicPaths.forMenuRenamed(menu, oldSlug)
+					: publicPaths.forMenus(List.of(menu));
+			events.publishEvent(new PublicContentChangedEvent(paths));
 		}
 		return menu;
 	}
