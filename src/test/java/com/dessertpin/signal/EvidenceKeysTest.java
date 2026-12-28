@@ -40,6 +40,22 @@ class EvidenceKeysTest {
 	}
 
 	@Test
+	void 소문자로_저장된_PostView_출처도_짧은_주소와_같다() {
+		assertThat(EvidenceKeys.source("https://m.blog.naver.com/postview.naver?blogid=cafe_a&logno=223"))
+			.isEqualTo("blog.naver.com/cafe_a/223");
+		assertThat(EvidenceKeys.source("https://blog.naver.com/postview.nhn?blogid=cafe_a&logno=223"))
+			.isEqualTo("blog.naver.com/cafe_a/223");
+	}
+
+	@Test
+	void blogId나_logNo가_없는_PostView_주소는_일반_규칙을_따른다() {
+		assertThat(EvidenceKeys.post("https://blog.naver.com/PostView.naver?blogId=cafe_a"))
+			.isEqualTo("blog.naver.com/PostView.naver?blogId=cafe_a");
+		assertThat(EvidenceKeys.post("https://blog.naver.com/PostView.naver?logNo=223&blogId="))
+			.isEqualTo("blog.naver.com/PostView.naver?blogId=&logNo=223");
+	}
+
+	@Test
 	void 인스타그램은_reel과_p가_같고_코드의_대소문자는_다르게_본다() {
 		assertThat(EvidenceKeys.post("https://www.instagram.com/reel/AbC1/?igsh=zz"))
 			.isEqualTo(EvidenceKeys.post("https://instagram.com/p/AbC1"))

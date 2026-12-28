@@ -43,7 +43,7 @@ public final class EvidenceKeys {
 			.replaceFirst("^(www\\.|m\\.)", "");
 		String path = uri.getRawPath().replaceFirst("/+$", "");
 		String query = uri.getRawQuery();
-		if (host.equals("blog.naver.com") && (path.equals("/PostView.naver") || path.equals("/PostView.nhn"))) {
+		if (host.equals("blog.naver.com") && (path.equalsIgnoreCase("/PostView.naver") || path.equalsIgnoreCase("/PostView.nhn"))) {
 			String blogId = param(query, "blogId");
 			String logNo = param(query, "logNo");
 			if (blogId != null && logNo != null) {
@@ -73,7 +73,7 @@ public final class EvidenceKeys {
 		if (key.isBlank()) {
 			return null;
 		}
-		// 게시물 규칙은 PostView·reel의 대소문자를 보므로 소문자 변환은 마지막에 한다.
+		// 출처는 소문자로 저장되므로(MenuSignalService) 게시물 규칙의 PostView 경로·쿼리 이름은 대소문자를 가리지 않는다.
 		if (key.regionMatches(true, 0, "http://", 0, 7) || key.regionMatches(true, 0, "https://", 0, 8)) {
 			key = post(key);
 		}
@@ -109,13 +109,13 @@ public final class EvidenceKeys {
 		return eq < 0 ? param : param.substring(0, eq);
 	}
 
-	/** 값이 있는 첫 번째 쿼리 값. 없으면 null. */
+	/** 값이 있는 첫 번째 쿼리 값. 이름의 대소문자는 가리지 않고 값은 그대로 둔다. 없으면 null. */
 	private static String param(String query, String name) {
 		if (query == null) {
 			return null;
 		}
 		return Arrays.stream(query.split("&"))
-			.filter(p -> p.startsWith(name + "=") && p.length() > name.length() + 1)
+			.filter(p -> p.regionMatches(true, 0, name + "=", 0, name.length() + 1) && p.length() > name.length() + 1)
 			.map(p -> p.substring(name.length() + 1))
 			.findFirst()
 			.orElse(null);
