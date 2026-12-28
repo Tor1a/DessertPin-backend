@@ -1,9 +1,11 @@
 package com.dessertpin.menu;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.dessertpin.support.AdminLogin;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -191,6 +194,71 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.status").value("ARCHIVED"))
 				.andExpect(jsonPath("$.description").value("추억의 맛"))
 				.andExpect(jsonPath("$.statusSince").isString());
+	}
+
+	void changeStatus(AdminLogin admin, int menuId, String next, String reason) throws Exception {
+		mvc.perform(admin.auth(patch("/api/admin/menus/" + menuId + "/status")).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"status\":\"" + next + "\",\"publicReason\":\"" + reason + "\"}"))
+				.andExpect(status().isOk());
+	}
+
+	void change(int menuId, String from, String to, String reason, Instant changedAt) {
+		jdbc.update("insert into menu_status_changes(menu_id, from_status, to_status, public_reason, changed_at)"
+				+ " values (?, ?, ?, ?, ?)", menuId, from, to, reason, Timestamp.from(changedAt));
+	}
+
+	@Test
+	void statusHistoryNewestFirstWithFirstPublicFlag() throws Exception {
+		int id = menu("CANDIDATE");
+		jdbc.update("insert into menu_signals(menu_id, signal_type, observed_at) values (?, 'EXTERNAL_DEMAND', ?)",
+				id, Timestamp.from(NOW));
+		supply(id, "cafe.a", 0);
+		supply(id, "cafe.b", 0);
+		AdminLogin admin = AdminLogin.login(mvc);
+		changeStatus(admin, id, "TRENDING", "A");
+		clock.set(NOW.plus(Duration.ofDays(1)));
+		changeStatus(admin, id, "STEADY", "B");
+
+		detail()
+				.andExpect(jsonPath("$.statusHistory.length()").value(2))
+				.andExpect(jsonPath("$.statusHistory[0].status").value("STEADY"))
+				.andExpect(jsonPath("$.statusHistory[0].changedAt").value("2026-12-28T15:30:00Z"))
+				.andExpect(jsonPath("$.statusHistory[0].reason").value("B"))
+				.andExpect(jsonPath("$.statusHistory[0].firstPublic").value(false))
+				.andExpect(jsonPath("$.statusHistory[1].status").value("TRENDING"))
+				.andExpect(jsonPath("$.statusHistory[1].changedAt").value("2026-12-27T15:30:00Z"))
+				.andExpect(jsonPath("$.statusHistory[1].reason").value("A"))
+				.andExpect(jsonPath("$.statusHistory[1].firstPublic").value(true));
+	}
+
+	@Test
+	void statusHistoryEmptyWhenNoChanges() throws Exception {
+		menu("TRENDING");
+
+		detail()
+				.andExpect(jsonPath("$.statusHistory").isArray())
+				.andExpect(jsonPath("$.statusHistory").isEmpty());
+	}
+
+	@Test
+	void statusHistoryCapsAt20() throws Exception {
+		int id = menu("TRENDING");
+		for (int i = 1; i <= 22; i++) {
+			change(id, "STEADY", "FADING", "r" + i, NOW.minus(Duration.ofDays(30 - i)));
+		}
+
+		detail()
+				.andExpect(jsonPath("$.statusHistory.length()").value(20))
+				.andExpect(jsonPath("$.statusHistory[0].reason").value("r22"))
+				.andExpect(jsonPath("$.statusHistory[19].reason").value("r3"));
+	}
+
+	@Test
+	void statusHistoryHidesCandidateStage() throws Exception {
+		int id = menu("TRENDING");
+		change(id, "TRENDING", "CANDIDATE", "비공개", NOW);
+
+		detail().andExpect(jsonPath("$.statusHistory").isEmpty());
 	}
 
 	@Test
