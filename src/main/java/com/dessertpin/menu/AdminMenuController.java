@@ -4,6 +4,7 @@ import com.dessertpin.menu.dto.AdminMenuDetailResponse;
 import com.dessertpin.menu.dto.AdminMenuResponse;
 import com.dessertpin.menu.dto.ChangeStatusRequest;
 import com.dessertpin.menu.dto.CreateMenuRequest;
+import com.dessertpin.menu.dto.StatusReasonRequest;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.trend.TrendService;
 import jakarta.validation.Valid;
@@ -51,7 +52,14 @@ public class AdminMenuController {
 	@PatchMapping("/{id}/status")
 	ResponseEntity<AdminMenuResponse> changeStatus(@PathVariable Integer id,
 			@Valid @RequestBody ChangeStatusRequest request) {
-		Menu menu = service.changeStatus(id, request.status());
+		Menu menu = service.changeStatus(id, request.status(), request.publicReason());
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(AdminMenuResponse.from(menu));
+	}
+
+	@PatchMapping("/{id}/status-reason")
+	ResponseEntity<AdminMenuResponse> changeStatusReason(@PathVariable Integer id,
+			@Valid @RequestBody StatusReasonRequest request) {
+		Menu menu = service.changeStatusReason(id, request.publicReason());
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(AdminMenuResponse.from(menu));
 	}
 

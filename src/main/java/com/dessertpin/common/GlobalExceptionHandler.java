@@ -8,6 +8,7 @@ import com.dessertpin.area.UnknownAreaException;
 import com.dessertpin.discovery.DiscoveryAlreadyDecidedException;
 import com.dessertpin.discovery.DiscoveryAlreadyRunningException;
 import com.dessertpin.discovery.DiscoveryNotFoundException;
+import com.dessertpin.menu.CandidateStatusReasonException;
 import com.dessertpin.menu.DuplicateMenuException;
 import com.dessertpin.menu.DuplicateTermException;
 import com.dessertpin.menu.InvalidTermException;
@@ -64,6 +65,11 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(InvalidStatusFilterException.class)
 	ResponseEntity<ApiError> invalidStatusFilter(InvalidStatusFilterException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(CandidateStatusReasonException.class)
+	ResponseEntity<ApiError> candidateStatusReason(CandidateStatusReasonException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 

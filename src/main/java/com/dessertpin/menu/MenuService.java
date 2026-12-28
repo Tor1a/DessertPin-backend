@@ -3,6 +3,7 @@ package com.dessertpin.menu;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.menu.dto.AdminMenuDetailResponse;
@@ -28,6 +29,7 @@ public class MenuService {
 	private final MenuTermRepository terms;
 	private final MenuTermService termService;
 	private final MenuSignalRepository signals;
+	private final MenuStatusChangeRepository statusChanges;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 	private final JdbcTemplate jdbc;
@@ -114,7 +116,7 @@ public class MenuService {
 	}
 
 	@Transactional
-	public Menu changeStatus(Integer id, MenuStatus next) {
+	public Menu changeStatus(Integer id, MenuStatus next, String publicReason) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		Instant now = Instant.now(clock);
 		if (menu.getStatus() == MenuStatus.CANDIDATE && next == MenuStatus.TRENDING) {
@@ -124,9 +126,39 @@ public class MenuService {
 				throw new InsufficientSignalsException(evaluation.qualifiedTypes());
 			}
 		}
+		MenuStatus previous = menu.getStatus();
 		menu.changeStatus(next, now);
+		statusChanges.save(MenuStatusChange.of(id, previous, next, publicReason, now));
 		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));
 		return menu;
+	}
+
+	/** 현재 단계의 공개 사유를 고친다. 현재 단계의 기록이 없으면 단계를 바꾼 시각으로 만든다. */
+	@Transactional
+	public Menu changeStatusReason(Integer id, String publicReason) {
+		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
+		if (menu.getStatus() == MenuStatus.CANDIDATE) {
+			throw new CandidateStatusReasonException();
+		}
+		Optional<MenuStatusChange> current = currentStatusChange(menu);
+		if (Objects.equals(current.map(MenuStatusChange::getPublicReason).orElse(null), publicReason)) {
+			return menu;
+		}
+		current.ifPresentOrElse(change -> change.changePublicReason(publicReason),
+				() -> statusChanges.save(MenuStatusChange.of(id, menu.getStatus(), menu.getStatus(), publicReason,
+						menu.getStatusChangedAt())));
+		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));
+		return menu;
+	}
+
+	/** 가장 최근 기록이 현재 단계의 것일 때만 그 사유. 예전 단계의 사유는 따라붙지 않는다. */
+	public Optional<String> currentStatusReason(Menu menu) {
+		return currentStatusChange(menu).map(MenuStatusChange::getPublicReason);
+	}
+
+	private Optional<MenuStatusChange> currentStatusChange(Menu menu) {
+		return statusChanges.findFirstByMenuIdOrderByChangedAtDescIdDesc(menu.getId())
+				.filter(change -> change.getToStatus() == menu.getStatus());
 	}
 
 	/** 후보 메뉴만 지운다. 딸린 기록을 자식 행부터 지운다(표기는 FK cascade). */
@@ -149,11 +181,12 @@ public class MenuService {
 		}
 	}
 
-	/** 메뉴, 표기, 신호를 쿼리 하나씩으로 읽는다. */
+	/** 메뉴, 표기, 신호, 현재 단계의 사유를 쿼리 하나씩으로 읽는다. */
 	public AdminMenuDetailResponse detail(Integer id) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
-				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), Instant.now(clock));
+				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), currentStatusReason(menu).orElse(null),
+				Instant.now(clock));
 	}
 
 	public List<Menu> findAll() {

@@ -39,7 +39,7 @@ class MenuRevalidatePathsTest extends IntegrationTest {
 
 	@Test
 	void 상태를_바꾸면_상권_페이지를_재생성한다() {
-		service.changeStatus(menu, MenuStatus.STEADY);
+		service.changeStatus(menu, MenuStatus.STEADY, null);
 		assertThat(revalidator.calls()).hasSize(1);
 		assertThat(revalidator.calls().get(0)).containsExactlyInAnyOrder("/", "/menus/dujjonku",
 				"/sinjung/dujjonku");

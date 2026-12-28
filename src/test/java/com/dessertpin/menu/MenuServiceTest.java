@@ -45,12 +45,12 @@ class MenuServiceTest extends IntegrationTest {
 		Menu m = service.create("두쫀쿠", "dujjonku");
 		assertThat(m.getFirstPublishedAt()).isNull();
 		Signals.qualify(jdbc, m.getId());
-		assertThat(service.changeStatus(m.getId(), MenuStatus.TRENDING).getFirstPublishedAt()).isEqualTo(promotedAt);
+		assertThat(service.changeStatus(m.getId(), MenuStatus.TRENDING, null).getFirstPublishedAt()).isEqualTo(promotedAt);
 
 		clock.advance(Duration.ofDays(10));
-		service.changeStatus(m.getId(), MenuStatus.FADING);
+		service.changeStatus(m.getId(), MenuStatus.FADING, null);
 		clock.advance(Duration.ofDays(10));
-		service.changeStatus(m.getId(), MenuStatus.TRENDING);
+		service.changeStatus(m.getId(), MenuStatus.TRENDING, null);
 
 		Menu again = service.findAll().get(0);
 		assertThat(again.getTrendingAt()).isEqualTo(promotedAt.plus(Duration.ofDays(20)));
@@ -72,7 +72,7 @@ class MenuServiceTest extends IntegrationTest {
 	void TRENDING으로_올리면_공개되고_trendingAt이_찍힌다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
 		Signals.qualify(jdbc, m.getId());
-		service.changeStatus(m.getId(), MenuStatus.TRENDING);
+		service.changeStatus(m.getId(), MenuStatus.TRENDING, null);
 		assertThat(service.findPublicListed()).extracting(Menu::getSlug).containsExactly("dujjonku");
 		assertThat(service.findPublicBySlug("dujjonku").orElseThrow().getTrendingAt()).isNotNull();
 	}
@@ -81,9 +81,9 @@ class MenuServiceTest extends IntegrationTest {
 	void ARCHIVED는_목록에_없지만_페이지는_남는다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
 		Signals.qualify(jdbc, m.getId());
-		service.changeStatus(m.getId(), MenuStatus.TRENDING);
-		service.changeStatus(m.getId(), MenuStatus.FADING);
-		service.changeStatus(m.getId(), MenuStatus.ARCHIVED);
+		service.changeStatus(m.getId(), MenuStatus.TRENDING, null);
+		service.changeStatus(m.getId(), MenuStatus.FADING, null);
+		service.changeStatus(m.getId(), MenuStatus.ARCHIVED, null);
 		assertThat(service.findPublicListed()).isEmpty();
 		assertThat(service.findPublicBySlug("dujjonku")).isPresent();
 	}
@@ -91,9 +91,9 @@ class MenuServiceTest extends IntegrationTest {
 	@Test
 	void 허용되지_않는_전이는_거부하고_상태가_그대로다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
-		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.ARCHIVED))
+		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.ARCHIVED, null))
 			.isInstanceOf(InvalidStatusTransitionException.class);
-		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.CANDIDATE))
+		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.CANDIDATE, null))
 			.isInstanceOf(InvalidStatusTransitionException.class);
 		assertThat(service.findAll().get(0).getStatus()).isEqualTo(MenuStatus.CANDIDATE);
 	}
@@ -110,7 +110,7 @@ class MenuServiceTest extends IntegrationTest {
 
 	@Test
 	void 없는_id는_MenuNotFoundException() {
-		assertThatThrownBy(() -> service.changeStatus(999_999, MenuStatus.TRENDING))
+		assertThatThrownBy(() -> service.changeStatus(999_999, MenuStatus.TRENDING, null))
 			.isInstanceOf(MenuNotFoundException.class);
 	}
 
@@ -122,10 +122,10 @@ class MenuServiceTest extends IntegrationTest {
 		service.create("후보", "c");
 		for (Menu m : new Menu[] {t, s, f}) {
 			Signals.qualify(jdbc, m.getId());
-			service.changeStatus(m.getId(), MenuStatus.TRENDING);
+			service.changeStatus(m.getId(), MenuStatus.TRENDING, null);
 		}
-		service.changeStatus(s.getId(), MenuStatus.STEADY);
-		service.changeStatus(f.getId(), MenuStatus.FADING);
+		service.changeStatus(s.getId(), MenuStatus.STEADY, null);
+		service.changeStatus(f.getId(), MenuStatus.FADING, null);
 		assertThat(service.findPublicListed()).hasSize(3);
 		assertThat(service.findPublicListed(MenuStatus.TRENDING)).extracting(Menu::getSlug).containsExactly("t");
 		assertThat(service.findPublicListed(MenuStatus.FADING)).extracting(Menu::getSlug).containsExactly("f");
@@ -142,9 +142,9 @@ class MenuServiceTest extends IntegrationTest {
 		// b를 먼저, a를 나중에 올린다. id 내림차순(b, a)과 달라야 trendingAt 정렬이 검증된다.
 		Signals.qualify(jdbc, a.getId());
 		Signals.qualify(jdbc, b.getId());
-		service.changeStatus(b.getId(), MenuStatus.TRENDING);
+		service.changeStatus(b.getId(), MenuStatus.TRENDING, null);
 		Thread.sleep(5);
-		service.changeStatus(a.getId(), MenuStatus.TRENDING);
+		service.changeStatus(a.getId(), MenuStatus.TRENDING, null);
 		assertThat(service.findAll()).extracting(Menu::getSlug).containsExactly("b", "a");
 		assertThat(service.findPublicListed()).extracting(Menu::getSlug).containsExactly("a", "b");
 	}
