@@ -2,24 +2,26 @@ package com.dessertpin.usage;
 
 import com.dessertpin.area.Area;
 import com.dessertpin.area.AreaRepository;
+import com.dessertpin.common.HourlyCap;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuService;
 import com.dessertpin.place.PlaceQueryRepository;
-import com.dessertpin.store.StoreRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class UsageEventService {
+
+	/** 익명 요청이 테이블을 끝없이 늘리지 못하게 하는 전체 저장 한도. */
+	static final int MAX_EVENTS_PER_HOUR = 5000;
 
 	private static final Pattern BOT = Pattern.compile("(?i)bot|crawler|spider|preview");
 	private static final Duration DUPLICATE_WINDOW = Duration.ofMinutes(30);
@@ -28,8 +30,24 @@ public class UsageEventService {
 	private final Clock clock;
 	private final MenuService menus;
 	private final AreaRepository areas;
-	private final StoreRepository stores;
 	private final PlaceQueryRepository places;
+	private final HourlyCap cap;
+
+	@Autowired
+	public UsageEventService(JdbcTemplate jdbc, Clock clock, MenuService menus, AreaRepository areas,
+			PlaceQueryRepository places) {
+		this(jdbc, clock, menus, areas, places, MAX_EVENTS_PER_HOUR);
+	}
+
+	UsageEventService(JdbcTemplate jdbc, Clock clock, MenuService menus, AreaRepository areas,
+			PlaceQueryRepository places, int maxEventsPerHour) {
+		this.jdbc = jdbc;
+		this.clock = clock;
+		this.menus = menus;
+		this.areas = areas;
+		this.places = places;
+		this.cap = new HourlyCap(maxEventsPerHour);
+	}
 
 	@Transactional
 	public void record(UsageEventRequest req, boolean admin, String userAgent) {
@@ -50,7 +68,7 @@ public class UsageEventService {
 			}
 		}
 		UUID storeId = type.isClick() ? req.storeId() : null;
-		if (storeId != null && !stores.existsById(storeId)) {
+		if (storeId != null && !places.sellsPublicly(menu.getId(), storeId)) {
 			return;
 		}
 		Integer storeCount = type == UsageEventType.AREA_MENU_VIEW
@@ -61,15 +79,21 @@ public class UsageEventService {
 		jdbc.query("select pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {
 		}, req.visitorId().toString());
 		Instant now = Instant.now(clock);
-		jdbc.update("""
-				insert into usage_events(visitor_id, event_type, menu_id, area_id, store_id, public_store_count, created_at)
-				select ?, ?, ?, ?::int, ?::uuid, ?::int, ?
-				where not exists (
+		// 중복은 한도를 쓰지 않도록 저장할 행인지 먼저 확인한다.
+		boolean duplicate = jdbc.queryForObject("""
+				select exists (
 				  select 1 from usage_events
 				  where visitor_id = ? and created_at > ? and event_type = ? and menu_id = ?
 				    and area_id is not distinct from ?::int and store_id is not distinct from ?::uuid)
+				""", Boolean.class, req.visitorId(), now.minus(DUPLICATE_WINDOW).atOffset(ZoneOffset.UTC), type.name(),
+				menu.getId(), areaId, storeId);
+		if (duplicate || !cap.tryAcquire(now)) {
+			return;
+		}
+		jdbc.update("""
+				insert into usage_events(visitor_id, event_type, menu_id, area_id, store_id, public_store_count, created_at)
+				values (?, ?, ?, ?, ?, ?, ?)
 				""", req.visitorId(), type.name(), menu.getId(), areaId, storeId, storeCount,
-				now.atOffset(ZoneOffset.UTC), req.visitorId(), now.minus(DUPLICATE_WINDOW).atOffset(ZoneOffset.UTC),
-				type.name(), menu.getId(), areaId, storeId);
+				now.atOffset(ZoneOffset.UTC));
 	}
 }

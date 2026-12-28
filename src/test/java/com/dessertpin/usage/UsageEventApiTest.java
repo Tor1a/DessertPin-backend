@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.dessertpin.area.AreaRepository;
+import com.dessertpin.menu.MenuService;
+import com.dessertpin.place.PlaceQueryRepository;
 import com.dessertpin.support.AdminLogin;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
@@ -42,6 +45,9 @@ class UsageEventApiTest extends IntegrationTest {
 	@Autowired MutableClock clock;
 	@Autowired JsonMapper json;
 	@Autowired UsageEventService service;
+	@Autowired MenuService menus;
+	@Autowired AreaRepository areas;
+	@Autowired PlaceQueryRepository places;
 
 	final UUID visitor = UUID.randomUUID();
 	int area;
@@ -103,6 +109,13 @@ class UsageEventApiTest extends IntegrationTest {
 		return PublicFixtures.publicStore(jdbc, "가게", 37.503, 126.763, area);
 	}
 
+	/** 머랭을 공개 판매 중인 매장. */
+	private UUID seller() {
+		UUID storeId = store();
+		PublicFixtures.sell(jdbc, storeId, menu, null, "1 day");
+		return storeId;
+	}
+
 	@Test
 	void menuViewIsStored() throws Exception {
 		accepted(event(body()));
@@ -126,7 +139,7 @@ class UsageEventApiTest extends IntegrationTest {
 	void unknownAreaOrStoreStoresNothing() throws Exception {
 		accepted(event(body("type", "AREA_MENU_VIEW", "areaSlug", "nowhere")));
 		accepted(event(body("type", "ORDER_CLICK", "storeId", UUID.randomUUID())));
-		accepted(event(body("type", "ORDER_CLICK", "storeId", store(), "areaSlug", "nowhere")));
+		accepted(event(body("type", "ORDER_CLICK", "storeId", seller(), "areaSlug", "nowhere")));
 
 		assertThat(count()).isZero();
 	}
@@ -141,7 +154,7 @@ class UsageEventApiTest extends IntegrationTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "DIRECTIONS_CLICK", "ORDER_CLICK", "INSTAGRAM_CLICK" })
 	void clickIsStoredWithStoreAndArea(String type) throws Exception {
-		UUID storeId = store();
+		UUID storeId = seller();
 
 		accepted(event(body("type", type, "storeId", storeId, "areaSlug", "sinjung")));
 
@@ -155,6 +168,41 @@ class UsageEventApiTest extends IntegrationTest {
 		accepted(event(body("areaSlug", "sinjung", "storeId", store())));
 
 		assertThat(row()).containsEntry("area_id", null).containsEntry("store_id", null);
+	}
+
+	@Test
+	void clickForStoreNotPubliclySellingMenuStoresNothing() throws Exception {
+		int cookie = PublicFixtures.menu(jdbc, "cookie", "쿠키", "STEADY");
+		UUID sellsOther = store();
+		PublicFixtures.sell(jdbc, sellsOther, cookie, null, "1 day");
+		UUID unpublished = seller();
+		jdbc.update("update stores set is_published = false where id = ?", unpublished);
+
+		for (UUID storeId : List.of(store(), sellsOther, unpublished)) {
+			accepted(event(body("type", "DIRECTIONS_CLICK", "storeId", storeId)));
+		}
+
+		assertThat(count()).isZero();
+	}
+
+	@Test
+	void eventsOverHourlyCapAreNotStored() {
+		UsageEventService capped = new UsageEventService(jdbc, clock, menus, areas, places, 2);
+		UsageEventRequest first = menuView(visitor);
+
+		capped.record(first, false, BROWSER);
+		capped.record(first, false, BROWSER); // 중복은 한도를 쓰지 않는다
+		capped.record(menuView(UUID.randomUUID()), false, BROWSER);
+		capped.record(menuView(UUID.randomUUID()), false, BROWSER);
+		assertThat(count()).isEqualTo(2);
+
+		clock.advance(Duration.ofHours(1));
+		capped.record(menuView(UUID.randomUUID()), false, BROWSER);
+		assertThat(count()).isEqualTo(3);
+	}
+
+	private static UsageEventRequest menuView(UUID visitorId) {
+		return new UsageEventRequest(visitorId, UsageEventType.MENU_VIEW, "meringue", null, null, null);
 	}
 
 	@Test
@@ -179,8 +227,8 @@ class UsageEventApiTest extends IntegrationTest {
 	void differentCombinationIsStoredSeparately() throws Exception {
 		PublicFixtures.menu(jdbc, "cookie", "쿠키", "STEADY");
 		PublicFixtures.area(jdbc, "sangdong", "상동", 37.505, 126.753);
-		UUID first = store();
-		UUID second = store();
+		UUID first = seller();
+		UUID second = seller();
 
 		accepted(event(body()));
 		accepted(event(body("visitorId", UUID.randomUUID())));

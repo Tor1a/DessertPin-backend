@@ -51,6 +51,13 @@ public class PlaceQueryRepository {
 				instant(rs, "last_verified_at"), instant(rs, "published_at")), menuId);
 	}
 
+	/** 매장이 이 메뉴를 공개 판매 중인지. 공개 판매처 목록과 같은 뷰에서 본다. */
+	public boolean sellsPublicly(int menuId, UUID storeId) {
+		return jdbc.queryForObject("""
+				select exists (select 1 from public_store_menus where menu_id = ? and store_id = ?)
+				""", Boolean.class, menuId, storeId);
+	}
+
 	/** 상권 안의 공개 판매처 수. 공개 상권 화면과 같은 뷰에서 센다. */
 	public int countPublicStores(int menuId, int areaId) {
 		return jdbc.queryForObject("""

@@ -1,5 +1,6 @@
 package com.dessertpin.search;
 
+import com.dessertpin.common.HourlyCap;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
