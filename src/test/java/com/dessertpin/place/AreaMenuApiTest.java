@@ -1,6 +1,7 @@
 package com.dessertpin.place;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -165,14 +166,101 @@ class AreaMenuApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void 보관_메뉴는_200이지만_매장도_nearest도_없다() throws Exception {
-		seller("신중동가게", 100, sinjung);
+	void 보관_메뉴는_200이지만_매장도_nearest도_otherAreas도_없다() throws Exception {
 		seller("상동가게", 900, sangdong);
 		jdbc.update("update menus set status = 'ARCHIVED' where id = ?", meringue);
 
 		areaMenu("sinjung", "meringue").andExpect(status().isOk())
 				.andExpect(jsonPath("$.menu.status").value("ARCHIVED"))
 				.andExpect(jsonPath("$.stores.length()").value(0))
-				.andExpect(jsonPath("$.nearest").value(nullValue()));
+				.andExpect(jsonPath("$.nearest").value(nullValue()))
+				.andExpect(jsonPath("$.otherAreas").isArray())
+				.andExpect(jsonPath("$.otherAreas").isEmpty());
+	}
+
+	/** 신중동 중심에서 북쪽으로 meters만큼 떨어진 곳이 중심인 상권. */
+	private int areaAt(String slug, String name, double meters) {
+		return PublicFixtures.area(jdbc, slug, name, CENTER_LAT + meters * DEGREES_PER_METER, CENTER_LNG);
+	}
+
+	@Test
+	void 상권에_매장이_없으면_판매처가_있는_다른_상권을_중심_거리순으로_준다() throws Exception {
+		// 이름순(가 → 나)과 거리순이 반대다.
+		int far = areaAt("far", "가먼곳", 5000);
+		int near = areaAt("near", "나가까운곳", 1000);
+		seller("먼가게", 100, far);
+		UUID first = seller("가까운가게1", 9000, near);
+		UUID second = seller("가까운가게2", 9100, near);
+		firstSeenOn(first, "2026-12-01");
+		firstSeenOn(second, "2026-12-20");
+		jdbc.update("update store_menus set first_seen_on = null where store_id not in (?, ?)", first, second);
+
+		areaMenu("sinjung", "meringue").andExpect(status().isOk())
+				.andExpect(jsonPath("$.otherAreas.length()").value(2))
+				.andExpect(jsonPath("$.otherAreas[0].slug").value("near"))
+				.andExpect(jsonPath("$.otherAreas[0].name").value("나가까운곳"))
+				.andExpect(jsonPath("$.otherAreas[0].storeCount").value(2))
+				.andExpect(jsonPath("$.otherAreas[0].latestFirstSeenOn").value("2026-12-20"))
+				.andExpect(jsonPath("$.otherAreas[1].slug").value("far"))
+				.andExpect(jsonPath("$.otherAreas[1].storeCount").value(1))
+				.andExpect(jsonPath("$.otherAreas[1].latestFirstSeenOn").value(nullValue()));
+	}
+
+	private void firstSeenOn(UUID storeId, String date) {
+		jdbc.update("update store_menus set first_seen_on = ?::date where store_id = ?", date, storeId);
+	}
+
+	@Test
+	void 다른_상권은_최대_5개다() throws Exception {
+		for (int i = 6; i >= 1; i--) {
+			seller("가게" + i, 100, areaAt("area" + i, "상권" + i, i * 1000));
+		}
+
+		areaMenu("sinjung", "meringue").andExpect(jsonPath("$.otherAreas.length()").value(5))
+				.andExpect(jsonPath("$.otherAreas[*].slug",
+						contains("area1", "area2", "area3", "area4", "area5")));
+	}
+
+	@Test
+	void 중심_거리가_같으면_이름순이고_이름도_같으면_slug순이다() throws Exception {
+		seller("가게1", 100, areaAt("a", "하", 1000));
+		seller("가게2", 100, areaAt("c", "가", 1000));
+		seller("가게3", 100, areaAt("b", "가", 1000));
+
+		areaMenu("sinjung", "meringue").andExpect(jsonPath("$.otherAreas[*].slug", contains("b", "c", "a")));
+	}
+
+	@Test
+	void 상권에_매장이_있으면_otherAreas는_빈_배열이다() throws Exception {
+		seller("신중동가게", 100, sinjung);
+		seller("상동가게", 900, sangdong);
+
+		areaMenu("sinjung", "meringue").andExpect(jsonPath("$.otherAreas").isArray())
+				.andExpect(jsonPath("$.otherAreas").isEmpty());
+	}
+
+	@Test
+	void 숨김_매장과_체인_매장과_다른_메뉴만_파는_상권은_otherAreas에_없다() throws Exception {
+		UUID unpublished = seller("비공개", 100, areaAt("d", "디", 1000));
+		jdbc.update("update stores set is_published = false where id = ?", unpublished);
+		UUID chain = seller("체인", 100, areaAt("e", "이", 2000));
+		jdbc.update("update stores set store_type = 'CHAIN' where id = ?", chain);
+		UUID otherMenuStore = PublicFixtures.publicStore(jdbc, "다른메뉴", CENTER_LAT, CENTER_LNG,
+				areaAt("f", "에프", 3000));
+		PublicFixtures.sell(jdbc, otherMenuStore, PublicFixtures.menu(jdbc, "other", "다른", "TRENDING"), null,
+				"1 day");
+		seller("상동가게", 900, sangdong);
+
+		areaMenu("sinjung", "meringue").andExpect(jsonPath("$.otherAreas[*].slug", contains("sangdong")));
+	}
+
+	@Test
+	void 여러_상권에_속한_매장은_각_상권에서_한_번씩_센다() throws Exception {
+		UUID both = seller("경계가게", 100, sangdong, seongsu);
+		PublicFixtures.sell(jdbc, both, meringue, "딸기", "1 day");
+		seller("성수가게", 25_000, seongsu);
+
+		areaMenu("sinjung", "meringue").andExpect(jsonPath("$.otherAreas[*].slug", contains("sangdong", "seongsu")))
+				.andExpect(jsonPath("$.otherAreas[*].storeCount", contains(1, 2)));
 	}
 }

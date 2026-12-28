@@ -271,4 +271,56 @@ class StoreApiTest extends IntegrationTest {
 	void 로그인_없이는_401() throws Exception {
 		mvc.perform(get("/api/admin/stores")).andExpect(status().isUnauthorized());
 	}
+
+	static String orderUrlJson(String url) {
+		return ",\"orderUrl\":\"" + url + "\"";
+	}
+
+	static String orderUrlPatch(String url) {
+		return "{\"orderUrl\":\"" + url + "\"}";
+	}
+
+	@Test
+	void 예약_주문_링크를_저장하고_앞뒤_공백을_뗀다() throws Exception {
+		createStore(storeJson(orderUrlJson("  https://booking.naver.com/x  "))).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.orderUrl").value("https://booking.naver.com/x"));
+		mvc.perform(admin.auth(get("/api/admin/stores")))
+				.andExpect(jsonPath("$[0].orderUrl").value("https://booking.naver.com/x"));
+	}
+
+	@Test
+	void 예약_주문_링크가_http가_아니면_400() throws Exception {
+		String id = createStoreOk(storeJson(""));
+		for (String url : new String[] { "javascript:alert(1)", "ftp://x", "booking.naver.com/x" }) {
+			createStore(storeJson(orderUrlJson(url))).andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+			patchStore(id, orderUrlPatch(url)).andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		}
+		assertThat(jdbc.queryForObject("select count(*) from stores", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void 예약_주문_링크가_2000자를_넘으면_400() throws Exception {
+		createStore(storeJson(orderUrlJson("https://" + "a".repeat(1993)))).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		createStore(storeJson(orderUrlJson("https://" + "a".repeat(1992)))).andExpect(status().isCreated());
+	}
+
+	@Test
+	void 빈_문자열로_수정하면_예약_주문_링크를_지운다() throws Exception {
+		String id = createStoreOk(storeJson(orderUrlJson("https://a.example/1")));
+		patchStore(id, "{\"name\":\"새 이름\"}").andExpect(status().isOk())
+				.andExpect(jsonPath("$.orderUrl").value("https://a.example/1"));
+		patchStore(id, orderUrlPatch("")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.orderUrl").value(org.hamcrest.Matchers.nullValue()));
+		assertThat(jdbc.queryForObject("select order_url from stores", String.class)).isNull();
+	}
+
+	@Test
+	void 등록에서_빈_예약_주문_링크는_없는_것으로_본다() throws Exception {
+		createStore(storeJson(orderUrlJson("   "))).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.orderUrl").value(org.hamcrest.Matchers.nullValue()));
+		assertThat(jdbc.queryForObject("select order_url from stores", String.class)).isNull();
+	}
 }

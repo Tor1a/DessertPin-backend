@@ -129,6 +129,23 @@ class MenuPlacesApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 상권마다_가장_최근_최초_확인일을_준다() throws Exception {
+		UUID early = sell(store("가게A", sinjung), null, "1 day");
+		UUID late = sell(store("가게B", sinjung), null, "1 day");
+		UUID unknown = sell(store("가게C", sinjung, sangdong), null, "1 day");
+		jdbc.update("update store_menus set first_seen_on = '2026-12-01' where id = ?", early);
+		jdbc.update("update store_menus set first_seen_on = '2026-12-20' where id = ?", late);
+		jdbc.update("update store_menus set first_seen_on = null where id = ?", unknown);
+
+		places("meringue").andExpect(status().isOk())
+				.andExpect(jsonPath("$.areas[0].slug").value("sangdong"))
+				.andExpect(jsonPath("$.areas[0]", org.hamcrest.Matchers.hasKey("latestFirstSeenOn")))
+				.andExpect(jsonPath("$.areas[0].latestFirstSeenOn").value(nullValue()))
+				.andExpect(jsonPath("$.areas[1].slug").value("sinjung"))
+				.andExpect(jsonPath("$.areas[1].latestFirstSeenOn").value("2026-12-20"));
+	}
+
+	@Test
 	void 최근_공개_순이고_같으면_이름순이며_거리는_없다() throws Exception {
 		UUID old = store("가", sinjung);
 		UUID sameLater = store("다", sinjung);
@@ -235,12 +252,25 @@ class MenuPlacesApiTest extends IntegrationTest {
 
 	@Test
 	void 중심_좌표를_주면_거리를_미터_정수로_담는다() {
-		OfferingRow row = new OfferingRow(UUID.randomUUID(), "가게A", "주소", 37.5665, 126.9780, null, null, null,
+		OfferingRow row = new OfferingRow(UUID.randomUUID(), "가게A", "주소", 37.5665, 126.9780, null, null, null, null,
 				PurchaseMode.UNKNOWN, null, null, null, Instant.now(), Instant.now());
 
 		assertThat(PlaceService.toStores(List.of(row), Map.of(), 37.5665, 126.9880))
 				.singleElement()
 				.satisfies(s -> assertThat(s.distanceMeters())
 						.isEqualTo((int) Math.round(Haversine.meters(37.5665, 126.9880, 37.5665, 126.9780))));
+	}
+
+	@Test
+	void 공개_매장에_예약_주문_링크를_싣는다() throws Exception {
+		UUID a = store("가게A", sinjung);
+		sell(a, null, "1 day");
+		sell(store("가게B", sinjung), null, "2 days");
+		jdbc.update("update stores set order_url = 'https://a.example/1' where id = ?", a);
+
+		places("meringue").andExpect(status().isOk())
+				.andExpect(jsonPath("$.stores[0].orderUrl").value("https://a.example/1"))
+				.andExpect(jsonPath("$.stores[1]", org.hamcrest.Matchers.hasKey("orderUrl")))
+				.andExpect(jsonPath("$.stores[1].orderUrl").value(nullValue()));
 	}
 }

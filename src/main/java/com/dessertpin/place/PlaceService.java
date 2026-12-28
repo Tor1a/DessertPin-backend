@@ -6,6 +6,7 @@ import com.dessertpin.area.AreaRepository;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.MenuService;
+import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.place.dto.AreaCount;
 import com.dessertpin.place.dto.AreaMenuResponse;
 import com.dessertpin.place.dto.AreaMenuResponse.AreaInfo;
@@ -20,7 +21,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,10 +77,27 @@ public class PlaceService {
 		// 상권 안에 없으면 byDistance는 모두 상권 밖 매장이다.
 		Nearest nearest = inArea.isEmpty() ? byDistance.stream().findFirst().map(PlaceService::toNearest).orElse(null)
 				: null;
+		// 상권 안에 매장이 없으므로 현재 상권은 목록에 들어가지 않는다.
+		List<AreaCount> otherAreas = inArea.isEmpty() && menu.getStatus() != MenuStatus.ARCHIVED
+				? nearestAreas(area, byDistance)
+				: List.of();
 		return new AreaMenuResponse(
 				new AreaInfo(area.getSlug(), area.getName(), area.getCenterLat(), area.getCenterLng()),
 				new MenuInfo(menu.getSlug(), menu.getName(), menu.getStatus(), menu.getTrendingAt()), inArea,
-				repository.findChainNotes(menu.getId()), nearest);
+				repository.findChainNotes(menu.getId()), nearest, otherAreas);
+	}
+
+	/** 상권 중심이 가까운 순(같으면 이름순, slug순)으로 5개까지. */
+	private List<AreaCount> nearestAreas(Area from, List<PublicStore> stores) {
+		Map<String, Double> meters = areaRepository.findAll().stream()
+				.collect(Collectors.toMap(Area::getSlug, a -> Haversine.meters(from.getCenterLat(), from.getCenterLng(),
+						a.getCenterLat(), a.getCenterLng())));
+		return countByArea(stores).stream()
+				.sorted(Comparator.comparing((AreaCount c) -> meters.get(c.slug()))
+						.thenComparing(AreaCount::name)
+						.thenComparing(AreaCount::slug))
+				.limit(5)
+				.toList();
 	}
 
 	private static Nearest toNearest(PublicStore store) {
@@ -110,7 +130,7 @@ public class PlaceService {
 				.map(r -> new Offering(r.displayName(), r.price(), r.purchaseMode(), r.saleNote(), r.sourceUrl()))
 				.toList();
 		return new PublicStore(store.storeId(), store.storeName(), store.address(), store.lat(), store.lng(),
-				store.instagramHandle(), areas.getOrDefault(store.storeId(), List.of()),
+				store.instagramHandle(), store.orderUrl(), areas.getOrDefault(store.storeId(), List.of()),
 				latest(rows, OfferingRow::lastVerifiedAt),
 				rows.stream().map(OfferingRow::firstSeenOn).filter(Objects::nonNull)
 						.min(Comparator.<LocalDate>naturalOrder()).orElse(null),
@@ -124,11 +144,12 @@ public class PlaceService {
 
 	/** 상권 이름순(같으면 slug순). 매장은 이미 하나씩이라 줄이 여러 개여도 한 번만 센다. */
 	private static List<AreaCount> countByArea(List<PublicStore> stores) {
-		return stores.stream()
-				.flatMap(s -> s.areas().stream())
-				.collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
-				.entrySet().stream()
-				.map(e -> new AreaCount(e.getKey().slug(), e.getKey().name(), e.getValue().intValue()))
+		Map<AreaRef, List<PublicStore>> byArea = new HashMap<>();
+		stores.forEach(s -> s.areas().forEach(a -> byArea.computeIfAbsent(a, k -> new ArrayList<>()).add(s)));
+		return byArea.entrySet().stream()
+				.map(e -> new AreaCount(e.getKey().slug(), e.getKey().name(), e.getValue().size(),
+						e.getValue().stream().map(PublicStore::firstSeenOn).filter(Objects::nonNull)
+								.max(Comparator.<LocalDate>naturalOrder()).orElse(null)))
 				.sorted(Comparator.comparing(AreaCount::name).thenComparing(AreaCount::slug))
 				.toList();
 	}

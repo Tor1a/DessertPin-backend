@@ -52,11 +52,11 @@ class StoreVisibilityRevalidateTest extends IntegrationTest {
 	}
 
 	UpdateStoreRequest patch(String name, StoreType type, StoreStatus status, Boolean published) {
-		return new UpdateStoreRequest(name, null, null, null, null, type, null, status, published, null);
+		return new UpdateStoreRequest(name, null, null, null, null, null, type, null, status, published, null);
 	}
 
 	UpdateStoreRequest display(String address, Double lat, Double lng, String instagram, List<Integer> areaIds) {
-		return new UpdateStoreRequest(null, address, lat, lng, instagram, null, null, null, null, areaIds);
+		return new UpdateStoreRequest(null, address, lat, lng, instagram, null, null, null, null, null, areaIds);
 	}
 
 	@Test
@@ -124,8 +124,23 @@ class StoreVisibilityRevalidateTest extends IntegrationTest {
 	@Test
 	void 조사_주기만_바꾸면_재생성을_요청하지_않는다() {
 		sells("dujjonku", "TRENDING");
-		service.update(store, new UpdateStoreRequest(null, null, null, null, null, null, CheckTier.MONTHLY, null,
+		service.update(store, new UpdateStoreRequest(null, null, null, null, null, null, null, CheckTier.MONTHLY, null,
 			null, null));
 		assertThat(revalidator.calls()).isEmpty();
+	}
+
+	@Test
+	void 공개_매장의_예약_주문_링크가_바뀌면_재생성한다() {
+		sells("dujjonku", "TRENDING");
+		UpdateStoreRequest link = new UpdateStoreRequest(null, null, null, null, null, "https://a.example/1", null,
+			null, null, null, null);
+		service.update(store, link);
+		assertThat(revalidator.calls()).hasSize(1);
+		assertThat(revalidator.calls().get(0)).contains("/menus/dujjonku", "/sinjung/dujjonku");
+		service.update(store, link);
+		assertThat(revalidator.calls()).hasSize(1);
+		service.update(store, new UpdateStoreRequest(null, null, null, null, null, "", null, null, null, null,
+			null));
+		assertThat(revalidator.calls()).hasSize(2);
 	}
 }

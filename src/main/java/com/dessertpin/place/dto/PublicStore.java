@@ -6,6 +6,6 @@ import java.util.List;
 import java.util.UUID;
 
 public record PublicStore(UUID storeId, String name, String address, double lat, double lng, String instagramHandle,
-		List<AreaRef> areas, Instant lastVerifiedAt, LocalDate firstSeenOn, Instant publishedAt, Integer distanceMeters,
-		List<Offering> offerings) {
+		String orderUrl, List<AreaRef> areas, Instant lastVerifiedAt, LocalDate firstSeenOn, Instant publishedAt,
+		Integer distanceMeters, List<Offering> offerings) {
 }
