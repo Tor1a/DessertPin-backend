@@ -33,6 +33,8 @@ public class DashboardService {
 	private static final int TOP_STORES = 5;
 	private static final int TOP_NO_STORE_VIEWS = 5;
 	private static final int TOP_NEAR_PROMOTION = 5;
+	private static final int TOP_RISING_UNSURVEYED = 5;
+	private static final Duration TREND_FRESHNESS = Duration.ofDays(7);
 	private static final Duration NO_STORE_VIEW_WINDOW = Duration.ofDays(7);
 
 	private final SurveyQueryService surveys;
@@ -48,7 +50,7 @@ public class DashboardService {
 		Map<Integer, SignalProgress> progress = menuService.candidateProgress(candidates);
 		return new DashboardResponse(survey(), promotable(candidates, progress),
 				new DashboardResponse.Discoveries(discoveries.pendingTerms().size()), unmatched(),
-				noStoreViews(), nearPromotion(candidates, progress));
+				noStoreViews(), nearPromotion(candidates, progress), risingUnsurveyed());
 	}
 
 	private DashboardResponse.Survey survey() {
@@ -80,6 +82,30 @@ public class DashboardService {
 				.sorted(Comparator.comparing(DashboardResponse.NearPromotion::earliestExpiry))
 				.limit(TOP_NEAR_PROMOTION)
 				.toList();
+	}
+
+	/** 메뉴의 가장 최근 스냅숏이 급상승인데, 판단 불가가 아닌 조사 기록을 가진 개인 매장이 없는 메뉴. */
+	private List<DashboardResponse.RisingUnsurveyed> risingUnsurveyed() {
+		return jdbc.query("""
+				with latest as (
+				  select distinct on (menu_id) menu_id, is_rising, rise_ratio, fetched_at
+				  from menu_trend_snapshots
+				  order by menu_id, fetched_at desc, source
+				)
+				select m.id, m.name, t.rise_ratio, t.fetched_at
+				from latest t
+				join menus m on m.id = t.menu_id
+				where t.is_rising and t.fetched_at >= ? and m.status <> 'ARCHIVED'
+				  and not exists (
+				    select 1 from menu_checks c
+				    join stores s on s.id = c.store_id
+				    where c.menu_id = m.id and c.result <> 'INCONCLUSIVE' and s.store_type = 'INDEPENDENT')
+				order by t.rise_ratio desc nulls last, m.name
+				limit ?
+				""",
+				(rs, i) -> new DashboardResponse.RisingUnsurveyed(rs.getInt("id"), rs.getString("name"),
+						rs.getObject("rise_ratio", Double.class), rs.getTimestamp("fetched_at").toInstant()),
+				clock.instant().minus(TREND_FRESHNESS).atOffset(ZoneOffset.UTC), TOP_RISING_UNSURVEYED);
 	}
 
 	private DashboardResponse.Searches unmatched() {

@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /** 관리자 홈의 오늘 할 일. */
 public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, Discoveries discoveries,
-		Searches searches, NoStoreViews noStoreViews, List<NearPromotion> nearPromotion) {
+		Searches searches, NoStoreViews noStoreViews, List<NearPromotion> nearPromotion,
+		List<RisingUnsurveyed> risingUnsurveyed) {
 
 	public record Survey(int unchecked, int overdue, List<DueStore> top) {
 	}
@@ -21,6 +22,10 @@ public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, 
 
 	/** earliestExpiry는 인정 중인 신호 중 가장 빠른 만료 시각. */
 	public record NearPromotion(Integer id, String name, SignalProgress progress, Instant earliestExpiry) {
+	}
+
+	/** riseRatio는 기준 검색량이 0이면 null. */
+	public record RisingUnsurveyed(Integer id, String name, Double riseRatio, Instant fetchedAt) {
 	}
 
 	public record Discoveries(int pending) {

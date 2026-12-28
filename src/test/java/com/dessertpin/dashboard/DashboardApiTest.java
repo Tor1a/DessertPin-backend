@@ -281,6 +281,83 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void listsRisingMenuWithNoSurveyedStore() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "up", "급상승", "CANDIDATE");
+		snapshot(menu, "NAVER", true, 2.4, 2);
+		store("가게", "INDEPENDENT", null);
+
+		dashboard()
+				.andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(menu)))
+				.andExpect(jsonPath("$.risingUnsurveyed[0].name").value("급상승"))
+				.andExpect(jsonPath("$.risingUnsurveyed[0].riseRatio").value(2.4))
+				.andExpect(jsonPath("$.risingUnsurveyed[0].fetchedAt").value("2026-12-26T03:00:00Z"));
+	}
+
+	@Test
+	void excludesWhenAnyIndependentStoreSurveyed() throws Exception {
+		UUID surveyed = store("조사함", "INDEPENDENT", null);
+		store("안함", "INDEPENDENT", null);
+		for (String result : List.of("FOUND", "NOT_FOUND", "ENDED")) {
+			int menu = PublicFixtures.menu(jdbc, result, result, "TRENDING");
+			snapshot(menu, "NAVER", true, 2.0, 1);
+			check(surveyed, menu, "INCONCLUSIVE");
+			check(surveyed, menu, result);
+		}
+		// 개인 매장이 아닌 곳의 기록은 조사로 치지 않는다.
+		int chainOnly = PublicFixtures.menu(jdbc, "chain-only", "체인만", "TRENDING");
+		snapshot(chainOnly, "NAVER", true, 2.0, 1);
+		check(store("체인", "CHAIN", null), chainOnly, "FOUND");
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(chainOnly)));
+	}
+
+	@Test
+	void inconclusiveDoesNotCountAsSurveyed() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "up", "급상승", "TRENDING");
+		snapshot(menu, "NAVER", true, 2.0, 1);
+		check(store("가게", "INDEPENDENT", null), menu, "INCONCLUSIVE");
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(menu)));
+	}
+
+	@Test
+	void excludesStaleOrNotRising() throws Exception {
+		int stale = PublicFixtures.menu(jdbc, "stale", "오래됨", "TRENDING");
+		snapshot(stale, "NAVER", true, 2.0, 8);
+		int cooled = PublicFixtures.menu(jdbc, "cooled", "식음", "TRENDING");
+		snapshot(cooled, "OLD", true, 3.0, 2);
+		snapshot(cooled, "NAVER", false, 1.0, 1);
+		int archived = PublicFixtures.menu(jdbc, "archived", "보관", "ARCHIVED");
+		snapshot(archived, "NAVER", true, 2.0, 1);
+		int boundary = PublicFixtures.menu(jdbc, "boundary", "경계", "TRENDING");
+		snapshot(boundary, "NAVER", true, 2.0, 7);
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(boundary)));
+	}
+
+	@Test
+	void ordersByRiseRatioDescNullsLastMax5() throws Exception {
+		Double[] ratios = { null, 1.5, 3.0, 2.0, 5.0, 4.0 };
+		for (int i = 0; i < ratios.length; i++) {
+			snapshot(PublicFixtures.menu(jdbc, "m" + i, "메뉴" + i, "TRENDING"), "NAVER", true, ratios[i], 1);
+		}
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].name",
+				contains("메뉴4", "메뉴5", "메뉴2", "메뉴3", "메뉴1")));
+
+		jdbc.update("delete from menu_trend_snapshots where rise_ratio > 1.5");
+
+		dashboard()
+				.andExpect(jsonPath("$.risingUnsurveyed[*].name", contains("메뉴1", "메뉴0")))
+				.andExpect(jsonPath("$.risingUnsurveyed[1].riseRatio").value(nullValue()));
+	}
+
+	@Test
+	void risingUnsurveyedEmptyArrayWhenNone() throws Exception {
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed.length()").value(0));
+	}
+
+	@Test
 	void 로그인_없이_401() throws Exception {
 		mvc.perform(get("/api/admin/dashboard")).andExpect(status().isUnauthorized());
 	}
@@ -292,6 +369,17 @@ class DashboardApiTest extends IntegrationTest {
 	private void signal(int menuId, String type, String sourceKey, int daysAgo) {
 		jdbc.update("insert into menu_signals (menu_id, signal_type, source_key, observed_at) values (?, ?, ?, ?)",
 				menuId, type, sourceKey, NOW.minus(Duration.ofDays(daysAgo)).atOffset(ZoneOffset.UTC));
+	}
+
+	private void snapshot(int menuId, String source, boolean rising, Double riseRatio, int daysAgo) {
+		jdbc.update("insert into menu_trend_snapshots(menu_id, source, fetched_at, recent_avg, baseline_avg, "
+				+ "rise_ratio, is_rising, weekly_averages, keywords) values (?, ?, ?, 1, 1, ?, ?, '{}', '{}')",
+				menuId, source, NOW.minus(Duration.ofDays(daysAgo)).atOffset(ZoneOffset.UTC), riseRatio, rising);
+	}
+
+	private void check(UUID storeId, int menuId, String result) {
+		jdbc.update("insert into menu_checks(check_session_id, store_id, menu_id, result) values (?, ?, ?, ?)",
+				UUID.randomUUID(), storeId, menuId, result);
 	}
 
 	private void areaView(UUID visitorId, int areaId, int menuId, int storeCount, Instant at) {
