@@ -37,8 +37,9 @@ public class AdminSurveyController {
 	private final StoreMenuService storeMenus;
 
 	@GetMapping("/survey")
-	ResponseEntity<SurveyResponse> survey(@RequestParam(required = false) Integer areaId) {
-		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(queries.survey(areaId));
+	ResponseEntity<SurveyResponse> survey(@RequestParam(required = false) Integer areaId,
+			@RequestParam(defaultValue = "false") boolean due) {
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(queries.survey(areaId, due));
 	}
 
 	@PostMapping("/stores/{storeId}/checks")

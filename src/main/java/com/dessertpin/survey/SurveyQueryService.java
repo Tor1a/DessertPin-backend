@@ -3,11 +3,13 @@ package com.dessertpin.survey;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.store.Store;
 import com.dessertpin.survey.SurveyQueryRepository.LatestCheckRow;
+import com.dessertpin.survey.dto.SurveyCounts;
 import com.dessertpin.survey.dto.SurveyResponse;
 import com.dessertpin.survey.dto.SurveyResponse.LatestCheck;
 import com.dessertpin.survey.dto.SurveyResponse.Listing;
 import com.dessertpin.survey.dto.SurveyResponse.MenuColumn;
 import com.dessertpin.survey.dto.SurveyResponse.StoreRow;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,12 +29,17 @@ public class SurveyQueryService {
 
 	private final SurveyQueryRepository repository;
 
-	public SurveyResponse survey(Integer areaId) {
+	private final Clock clock;
+
+	/** due가 true면 기한 지난 매장만 담는다. counts는 항상 거르기 전 기준이다. */
+	public SurveyResponse survey(Integer areaId, boolean due) {
 		List<MenuColumn> menus = repository.findSurveyMenus().stream().map(SurveyQueryService::column).toList();
-		List<Store> stores = areaId == null ? repository.findSurveyableStores()
-				: repository.findSurveyableStoresInArea(areaId);
+		List<Store> all = surveyableStores(areaId);
+		Instant now = clock.instant();
+		SurveyCounts counts = count(all, now);
+		List<Store> stores = due ? due(all, now) : byDueDate(all);
 		if (stores.isEmpty()) {
-			return new SurveyResponse(menus, List.of());
+			return new SurveyResponse(menus, List.of(), counts);
 		}
 		List<UUID> ids = stores.stream().map(Store::getId).toList();
 
@@ -49,10 +56,46 @@ public class SurveyQueryService {
 					sm.getSaleNote()));
 		}
 
-		// 미조사 매장(등록 순)이 먼저, 그다음 조사 기한이 이른 순. 정렬은 안정적이라 같은 기한은 등록 순을 지킨다.
-		List<StoreRow> rows = new ArrayList<>(stores.stream().map(s -> row(s, results, listings)).toList());
-		rows.sort(Comparator.comparing(StoreRow::dueAt, Comparator.nullsFirst(Comparator.naturalOrder())));
-		return new SurveyResponse(menus, rows);
+		List<StoreRow> rows = stores.stream().map(s -> row(s, results, listings)).toList();
+		return new SurveyResponse(menus, rows, counts);
+	}
+
+	/** 기한 지난 조사 대상 매장. areaId가 null이면 전체 상권. */
+	public List<Store> dueStores(Integer areaId) {
+		return due(surveyableStores(areaId), clock.instant());
+	}
+
+	/** 조사 대상 매장 수. areaId가 null이면 전체 상권. */
+	public SurveyCounts counts(Integer areaId) {
+		return count(surveyableStores(areaId), clock.instant());
+	}
+
+	private List<Store> surveyableStores(Integer areaId) {
+		return areaId == null ? repository.findSurveyableStores() : repository.findSurveyableStoresInArea(areaId);
+	}
+
+	// 미조사 매장(등록 순)이 먼저, 그다음 조사 기한이 이른 순. 정렬은 안정적이라 같은 기한은 등록 순을 지킨다.
+	private static List<Store> byDueDate(List<Store> stores) {
+		return stores.stream()
+				.sorted(Comparator.comparing(SurveyDue::dueAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+				.toList();
+	}
+
+	private static List<Store> due(List<Store> stores, Instant now) {
+		return byDueDate(stores).stream().filter(s -> SurveyDue.isDue(s, now)).toList();
+	}
+
+	private static SurveyCounts count(List<Store> stores, Instant now) {
+		int unchecked = 0;
+		int overdue = 0;
+		for (Store store : stores) {
+			if (store.getLastCheckedAt() == null) {
+				unchecked++;
+			} else if (SurveyDue.isDue(store, now)) {
+				overdue++;
+			}
+		}
+		return new SurveyCounts(unchecked, overdue, stores.size());
 	}
 
 	private static MenuColumn column(Menu m) {
@@ -61,9 +104,8 @@ public class SurveyQueryService {
 
 	private static StoreRow row(Store s, Map<UUID, Map<String, LatestCheck>> results,
 			Map<UUID, List<Listing>> listings) {
-		Instant last = s.getLastCheckedAt();
-		Instant due = last == null ? null : last.plus(ListingPolicy.intervalOf(s.getCheckTier()));
-		return new StoreRow(s.getId(), s.getName(), s.getInstagramHandle(), s.getCheckTier().name(), last, due,
+		return new StoreRow(s.getId(), s.getName(), s.getInstagramHandle(), s.getCheckTier().name(),
+				s.getLastCheckedAt(), SurveyDue.dueAt(s),
 				results.getOrDefault(s.getId(), Map.of()), listings.getOrDefault(s.getId(), List.of()));
 	}
 }
