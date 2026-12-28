@@ -1,18 +1,26 @@
 package com.dessertpin.revalidate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.PublicFixtures;
+import com.dessertpin.survey.SourceType;
+import com.dessertpin.survey.StoreMenu;
+import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class PublicPathsTest extends IntegrationTest {
 
@@ -24,6 +32,12 @@ class PublicPathsTest extends IntegrationTest {
 
 	@Autowired
 	JdbcTemplate jdbc;
+
+	@Autowired
+	EntityManager entityManager;
+
+	@Autowired
+	TransactionTemplate transaction;
 
 	int meringue;
 
@@ -81,5 +95,18 @@ class PublicPathsTest extends IntegrationTest {
 		List<String> paths = publicPaths.forMenuRenamed(menu("meringue"), "meringue");
 		assertThat(paths).containsExactlyInAnyOrder("/", "/menus/meringue", "/sinjung/meringue",
 				"/sangdong/meringue");
+	}
+
+	@Test
+	void flush에서_드러난_제약_위반은_스프링_예외로_던진다() {
+		UUID store = jdbc.queryForObject("select id from stores where name = '신중동 가게'", UUID.class);
+		Menu menu = menu("meringue");
+		assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+			// 같은 매장·메뉴의 기본 행이 이미 있어 INSERT는 PublicPaths의 flush에서 실패한다.
+			entityManager.persist(StoreMenu.register(store, menu.getId(), SourceType.VISIT, null, null, null,
+					null, LocalDate.of(2026, 12, 28), Instant.now()));
+			publicPaths.forMenus(List.of(menu));
+		})).isInstanceOf(DataIntegrityViolationException.class)
+				.hasMessageContaining("uq_store_menu_default");
 	}
 }

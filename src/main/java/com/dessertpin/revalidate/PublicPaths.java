@@ -8,11 +8,14 @@ import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 공개 내용이 바뀔 때 재생성할 Next.js 경로를 한곳에서 계산한다. */
-@Component
+/**
+ * 공개 내용이 바뀔 때 재생성할 Next.js 경로를 한곳에서 계산한다.
+ * {@code @Repository}라서 flush에서 나는 JPA 예외도 스프링의 DataAccessException으로 바뀐다.
+ */
+@Repository
 @RequiredArgsConstructor
 @Transactional
 public class PublicPaths {
