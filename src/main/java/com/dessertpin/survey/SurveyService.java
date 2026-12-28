@@ -4,6 +4,7 @@ import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
+import com.dessertpin.revalidate.PublicPaths;
 import com.dessertpin.store.Store;
 import com.dessertpin.store.StoreNotFoundException;
 import com.dessertpin.store.StoreRepository;
@@ -39,6 +40,7 @@ public class SurveyService {
 	private final MenuCheckRepository checks;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
+	private final PublicPaths publicPaths;
 
 	/** 매장 한 곳의 조사 한 번을 저장한다. 하나라도 거부되면 아무것도 저장하지 않는다. */
 	@Transactional
@@ -208,6 +210,6 @@ public class SurveyService {
 		if (changed.isEmpty()) {
 			return;
 		}
-		events.publishEvent(PublicContentChangedEvent.forMenus(changed));
+		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(changed)));
 	}
 }

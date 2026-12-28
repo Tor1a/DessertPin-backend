@@ -7,6 +7,7 @@ import java.util.Optional;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.menu.dto.AdminMenuDetailResponse;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
+import com.dessertpin.revalidate.PublicPaths;
 import com.dessertpin.signal.InsufficientSignalsException;
 import com.dessertpin.signal.MenuSignal;
 import com.dessertpin.signal.MenuSignalRepository;
@@ -30,6 +31,7 @@ public class MenuService {
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 	private final JdbcTemplate jdbc;
+	private final PublicPaths publicPaths;
 
 	@Transactional
 	public Menu create(String name, String slug) {
@@ -94,7 +96,7 @@ public class MenuService {
 			throw new DuplicateMenuException("이미 있는 메뉴입니다.", e);
 		}
 		if (menu.getStatus().hasPublicPage()) {
-			events.publishEvent(PublicContentChangedEvent.forMenuRenamed(oldSlug, menu.getSlug()));
+			events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenuRenamed(menu, oldSlug)));
 		}
 		return menu;
 	}
@@ -117,7 +119,7 @@ public class MenuService {
 			}
 		}
 		menu.changeStatus(next, Instant.now(clock));
-		events.publishEvent(new PublicContentChangedEvent(List.of("/", "/menus/" + menu.getSlug())));
+		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));
 		return menu;
 	}
 

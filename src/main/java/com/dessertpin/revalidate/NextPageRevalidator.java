@@ -2,6 +2,7 @@ package com.dessertpin.revalidate;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestClient;
 public class NextPageRevalidator implements PageRevalidator {
 
 	static final int MAX_ATTEMPTS = 3;
+	static final int MAX_PATHS_PER_REQUEST = 50;
 	private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
 	private final RestClient client;
@@ -43,8 +45,16 @@ public class NextPageRevalidator implements PageRevalidator {
 		return factory;
 	}
 
+	/** 중복을 빼고 50개씩 나눠 보낸다. 묶음마다 따로 재시도하므로 한 묶음이 실패해도 다음 묶음은 보낸다. */
 	@Override
 	public void revalidate(List<String> paths) {
+		List<String> unique = List.copyOf(new LinkedHashSet<>(paths));
+		for (int from = 0; from < unique.size(); from += MAX_PATHS_PER_REQUEST) {
+			send(unique.subList(from, Math.min(from + MAX_PATHS_PER_REQUEST, unique.size())));
+		}
+	}
+
+	private void send(List<String> paths) {
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			try {
 				client.post()

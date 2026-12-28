@@ -3,6 +3,7 @@ package com.dessertpin.survey;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
+import com.dessertpin.revalidate.PublicPaths;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +22,7 @@ public class StoreMenuService {
 	private final MenuRepository menus;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
+	private final PublicPaths publicPaths;
 
 	/** 운영자가 판매처를 내리거나(ADMIN) 다시 올린다. */
 	@Transactional
@@ -32,7 +34,7 @@ public class StoreMenuService {
 			sm.unhide();
 		}
 		Menu menu = menus.findById(sm.getMenuId()).orElseThrow();
-		events.publishEvent(PublicContentChangedEvent.forMenus(List.of(menu)));
+		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));
 		return sm;
 	}
 }

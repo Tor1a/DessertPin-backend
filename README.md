@@ -61,6 +61,7 @@ set -a; source .env; set +a
 
 - 관리자 세션은 서버 인스턴스 하나의 메모리에 저장된다. 서버를 재시작하면 관리자가 로그아웃되므로 다시 로그인해야 한다.
 - 프런트엔드가 꺼져 있어도 관리자 API는 정상 응답한다. 재생성 호출은 3회 시도한 뒤 로그에 `페이지 재생성 호출 실패`를 남기고, 공개 페이지는 프런트엔드의 다음 시간 기반 재검증 때 갱신된다.
+- 재생성 경로는 홈(`/`), 메뉴 페이지(`/menus/{slug}`), 상권 × 메뉴 페이지(`/{areaSlug}/{menuSlug}`)다. 상권 × 메뉴 경로는 그 메뉴의 판매 관계(숨김·종료 포함)가 있는 매장의 모든 상권을 넣는다. 경로는 중복을 빼고 50개씩 나눠 요청하며, 묶음마다 따로 3회 시도한다.
 
 ## Docker가 원격일 때
 
@@ -90,10 +91,10 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/admin/menus/{id}/signals`, `DELETE /api/admin/menus/{id}/signals/{signalId}` | 유행 판정 근거(신호) 기록, 삭제 |
 | `POST /api/admin/menus/{id}/trend/refresh` | 검색 추이를 지금 조회해 최신 결과를 저장하고 급상승이면 신호를 기록. 오류: 503 `TREND_SOURCE_UNAVAILABLE`(키 없음), 503 `TREND_RATE_LIMITED`(호출 한도 초과), 503 `TREND_SOURCE_AUTH_FAILED`(API 키가 올바르지 않음, 401/403), 502 `TREND_SOURCE_FAILED`(조회 실패), 404 메뉴 없음 |
 | `DELETE /api/admin/menus/{id}` | 후보 메뉴 삭제(조사 기록·판매 관계·신호·표기 포함). 그 밖의 상태는 409 `MENU_NOT_DELETABLE` |
-| `GET /api/admin/areas`, `POST /api/admin/areas` | 상권 목록, 등록 |
+| `GET /api/admin/areas`, `POST /api/admin/areas` | 상권 목록, 등록. 예약어(admin, api, internal, menus, search, _next, explore)는 400 |
 | `DELETE /api/admin/areas/{id}` | 빈 상권 삭제. 속한 매장이나 도착 알림 신청이 있으면 409 `AREA_IN_USE`. 검색 기록은 남기고 상권만 비운다 |
 | `GET /api/admin/stores`, `POST /api/admin/stores` | 매장 목록, 등록 |
-| `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등) |
+| `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등). 조사 주기 말고 공개 화면에 영향을 주는 값이 실제로 바뀌면 재생성 요청 |
 | `DELETE /api/admin/stores/{id}` | 한 번도 공개하지 않은 매장만 삭제(조사 기록·판매 관계·상권 연결 포함). 공개했거나 공개한 적이 있으면 409 `STORE_NOT_DELETABLE` |
 | `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
 | `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지) |
@@ -103,8 +104,13 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/admin/discoveries/{id}/register` | 후보를 새 후보 메뉴로 등록(`{name, slug}`, 201 `{menuId}`). 단어가 이름과 다르면 표기로도 추가한다 |
 | `POST /api/admin/discoveries/{id}/merge` | 후보를 기존 메뉴의 표기로 추가(`{menuId}`, 200 `{menuId}`) |
 | `POST /api/admin/discoveries/{id}/dismiss` | 후보 무시(204). 세 결정 모두 이미 결정된 후보면 409 `DISCOVERY_ALREADY_DECIDED`, 없는 후보면 404 `DISCOVERY_NOT_FOUND` |
+| `GET /api/admin/searches/unmatched` | 최근 30일 결과 0건 검색어(최대 100개) |
 | `GET /api/public/menus[?status=]` | 공개 메뉴 목록 |
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
+| `GET /api/public/home` | 홈: 새로 뜨는 메뉴(30일, 최대 10개), 상권별 새로 들어온 메뉴 타임라인(30일, 상권마다 20줄), 추적 중인 메뉴 |
+| `GET /api/public/menus/{slug}/places` | 메뉴의 공개 판매처 목록, 상권별 판매처 수, 체인 안내 |
+| `GET /api/public/areas/{areaSlug}/menus/{menuSlug}` | 상권 × 메뉴 판매처 목록. 없는 상권은 404 `AREA_NOT_FOUND`, 없거나 공개 페이지가 없는 메뉴는 404 `MENU_NOT_FOUND` |
+| `GET /api/public/search?q=` | 메뉴 검색(정규화 2~30자, 결과 최대 20개). 검색어 기록은 시간당 2,000건까지 |
 
 변경 요청에는 `X-XSRF-TOKEN` 헤더가 필요하다. 오류 응답은 `{code, message}` 형식이다.
 
