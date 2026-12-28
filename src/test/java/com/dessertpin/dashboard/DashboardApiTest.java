@@ -167,8 +167,81 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void noStoreViewsTopFiveByVisitors() throws Exception {
+		int gangnam = PublicFixtures.area(jdbc, "gangnam", "강남", 37.5, 127.0);
+		int mapo = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		int ga = PublicFixtures.menu(jdbc, "ga", "가과자", "TRENDING");
+		int na = PublicFixtures.menu(jdbc, "na", "나과자", "ARCHIVED");
+		int da = PublicFixtures.menu(jdbc, "da", "다과자", "STEADY");
+		int candidate = PublicFixtures.menu(jdbc, "hubo", "후보", "CANDIDATE");
+		Instant recent = NOW.minus(Duration.ofDays(1));
+		UUID repeat = UUID.randomUUID();
+		// 방문자 3명, 3회
+		for (int i = 0; i < 3; i++) {
+			areaView(UUID.randomUUID(), mapo, da, 0, recent);
+		}
+		// 방문자 2명, 4회: 조회 수가 많아 같은 방문자 수 중 먼저
+		areaView(repeat, mapo, na, 0, recent);
+		areaView(repeat, mapo, na, 0, recent);
+		areaView(repeat, mapo, na, 0, recent);
+		areaView(UUID.randomUUID(), mapo, na, 0, recent);
+		// 방문자 2명, 2회: 상권 이름 순, 그다음 메뉴 이름 순
+		for (int[] pair : new int[][] { { mapo, ga }, { gangnam, da }, { gangnam, ga } }) {
+			areaView(UUID.randomUUID(), pair[0], pair[1], 0, recent);
+			areaView(UUID.randomUUID(), pair[0], pair[1], 0, recent);
+		}
+		// 방문자 1명: 6번째라 빠진다
+		areaView(UUID.randomUUID(), gangnam, na, 0, recent);
+		for (int i = 0; i < 4; i++) {
+			areaView(UUID.randomUUID(), gangnam, candidate, 0, recent);
+		}
+
+		dashboard()
+				.andExpect(jsonPath("$.noStoreViews.top[*].areaSlug",
+						contains("mapo", "mapo", "gangnam", "gangnam", "mapo")))
+				.andExpect(jsonPath("$.noStoreViews.top[*].menuSlug", contains("da", "na", "ga", "da", "ga")))
+				.andExpect(jsonPath("$.noStoreViews.top[*].visitors", contains(3, 2, 2, 2, 2)))
+				.andExpect(jsonPath("$.noStoreViews.top[*].views", contains(3, 4, 2, 2, 2)))
+				.andExpect(jsonPath("$.noStoreViews.top[0].areaName").value("마포"))
+				.andExpect(jsonPath("$.noStoreViews.top[0].menuName").value("다과자"));
+	}
+
+	@Test
+	void excludesOlderThan7DaysAndNonZeroCounts() throws Exception {
+		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		int old = PublicFixtures.menu(jdbc, "old", "오래", "TRENDING");
+		int sold = PublicFixtures.menu(jdbc, "sold", "판매", "TRENDING");
+		int inside = PublicFixtures.menu(jdbc, "inside", "최근", "TRENDING");
+		Instant oldest = NOW.minus(Duration.ofDays(30));
+		areaView(UUID.randomUUID(), area, old, 0, oldest);
+		areaView(UUID.randomUUID(), area, old, 0, NOW.minus(Duration.ofDays(7)).minusSeconds(1));
+		areaView(UUID.randomUUID(), area, sold, 1, NOW.minus(Duration.ofHours(1)));
+		areaView(UUID.randomUUID(), area, inside, 0, NOW.minus(Duration.ofDays(7)).plusSeconds(1));
+		jdbc.update("insert into usage_events(visitor_id, event_type, menu_id, created_at) values (?, 'MENU_VIEW', ?, ?)",
+				UUID.randomUUID(), inside, NOW.atOffset(ZoneOffset.UTC));
+
+		dashboard()
+				.andExpect(jsonPath("$.noStoreViews.top[*].menuSlug", contains("inside")))
+				.andExpect(jsonPath("$.noStoreViews.top[0].views").value(1))
+				.andExpect(jsonPath("$.noStoreViews.recordingSince").value(oldest.toString()));
+	}
+
+	@Test
+	void recordingSinceNullWhenNoEvents() throws Exception {
+		dashboard()
+				.andExpect(jsonPath("$.noStoreViews.recordingSince").value(nullValue()))
+				.andExpect(jsonPath("$.noStoreViews.top.length()").value(0));
+	}
+
+	@Test
 	void 로그인_없이_401() throws Exception {
 		mvc.perform(get("/api/admin/dashboard")).andExpect(status().isUnauthorized());
+	}
+
+	private void areaView(UUID visitorId, int areaId, int menuId, int storeCount, Instant at) {
+		jdbc.update("insert into usage_events(visitor_id, event_type, menu_id, area_id, public_store_count, created_at) "
+				+ "values (?, 'AREA_MENU_VIEW', ?, ?, ?, ?)", visitorId, menuId, areaId, storeCount,
+				at.atOffset(ZoneOffset.UTC));
 	}
 
 	private void discovery(String term, int recentPosts) {

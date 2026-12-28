@@ -1,20 +1,20 @@
-package com.dessertpin.search;
+package com.dessertpin.common;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 /** 정시 단위 시간대마다 limit번까지만 허용한다. 서버 한 대의 메모리에서 센다. */
-class HourlyCap {
+public class HourlyCap {
 
 	private final int limit;
 	private Instant hour;
 	private int used;
 
-	HourlyCap(int limit) {
+	public HourlyCap(int limit) {
 		this.limit = limit;
 	}
 
-	synchronized boolean tryAcquire(Instant now) {
+	public synchronized boolean tryAcquire(Instant now) {
 		Instant current = now.truncatedTo(ChronoUnit.HOURS);
 		if (!current.equals(hour)) {
 			hour = current;

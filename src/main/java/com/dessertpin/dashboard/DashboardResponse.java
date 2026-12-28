@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /** 관리자 홈의 오늘 할 일. */
 public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, Discoveries discoveries,
-		Searches searches) {
+		Searches searches, NoStoreViews noStoreViews) {
 
 	public record Survey(int unchecked, int overdue, List<DueStore> top) {
 	}
@@ -22,5 +22,13 @@ public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, 
 	}
 
 	public record Searches(int unmatched, int withCandidates) {
+	}
+
+	/** recordingSince는 이용 기록이 하나도 없으면 null. */
+	public record NoStoreViews(Instant recordingSince, List<NoStoreView> top) {
+	}
+
+	public record NoStoreView(String areaSlug, String areaName, String menuSlug, String menuName, int views,
+			int visitors) {
 	}
 }

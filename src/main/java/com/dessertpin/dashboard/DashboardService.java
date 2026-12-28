@@ -11,11 +11,15 @@ import com.dessertpin.signal.PromotionRule;
 import com.dessertpin.survey.SurveyDue;
 import com.dessertpin.survey.SurveyQueryService;
 import com.dessertpin.survey.dto.SurveyCounts;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
 	private static final int TOP_STORES = 5;
+	private static final int TOP_NO_STORE_VIEWS = 5;
+	private static final Duration NO_STORE_VIEW_WINDOW = Duration.ofDays(7);
 
 	private final SurveyQueryService surveys;
 	private final MenuRepository menus;
@@ -33,10 +39,12 @@ public class DashboardService {
 	private final DiscoveryQueryService discoveries;
 	private final SearchService searches;
 	private final Clock clock;
+	private final JdbcTemplate jdbc;
 
 	public DashboardResponse dashboard() {
 		return new DashboardResponse(survey(), promotable(),
-				new DashboardResponse.Discoveries(discoveries.pendingTerms().size()), unmatched());
+				new DashboardResponse.Discoveries(discoveries.pendingTerms().size()), unmatched(),
+				noStoreViews());
 	}
 
 	private DashboardResponse.Survey survey() {
@@ -63,5 +71,27 @@ public class DashboardService {
 		List<UnmatchedSearch> unmatched = searches.unmatched();
 		int withCandidates = (int) unmatched.stream().filter(s -> !s.candidates().isEmpty()).count();
 		return new DashboardResponse.Searches(unmatched.size(), withCandidates);
+	}
+
+	/** 후보로 되돌아간 메뉴는 공개 화면이 없으므로 뺀다. */
+	private DashboardResponse.NoStoreViews noStoreViews() {
+		Timestamp first = jdbc.queryForObject("select min(created_at) from usage_events", Timestamp.class);
+		List<DashboardResponse.NoStoreView> top = jdbc.query("""
+				select a.slug as area_slug, a.name as area_name, m.slug as menu_slug, m.name as menu_name,
+				       count(*) as views, count(distinct e.visitor_id) as visitors
+				from usage_events e
+				join areas a on a.id = e.area_id
+				join menus m on m.id = e.menu_id
+				where e.event_type = 'AREA_MENU_VIEW' and e.public_store_count = 0
+				  and e.created_at > ? and m.status <> 'CANDIDATE'
+				group by a.id, m.id
+				order by visitors desc, views desc, a.name, m.name
+				limit ?
+				""",
+				(rs, i) -> new DashboardResponse.NoStoreView(rs.getString("area_slug"), rs.getString("area_name"),
+						rs.getString("menu_slug"), rs.getString("menu_name"), rs.getInt("views"),
+						rs.getInt("visitors")),
+				clock.instant().minus(NO_STORE_VIEW_WINDOW).atOffset(ZoneOffset.UTC), TOP_NO_STORE_VIEWS);
+		return new DashboardResponse.NoStoreViews(first == null ? null : first.toInstant(), top);
 	}
 }

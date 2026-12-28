@@ -1,4 +1,4 @@
-package com.dessertpin.search;
+package com.dessertpin.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

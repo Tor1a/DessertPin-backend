@@ -14,6 +14,9 @@ import com.dessertpin.menu.DuplicateTermException;
 import com.dessertpin.menu.InvalidTermException;
 import com.dessertpin.menu.TermIsMenuNameException;
 import com.dessertpin.menu.TermNotFoundException;
+import com.dessertpin.menu.chain.ChainNoteNotFoundException;
+import com.dessertpin.menu.chain.DuplicateChainBrandException;
+import com.dessertpin.menu.chain.InvalidChainNoteException;
 import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotDeletableException;
@@ -179,6 +182,22 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(InvalidTermException.class)
 	ResponseEntity<ApiError> invalidTerm(InvalidTermException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(DuplicateChainBrandException.class)
+	ResponseEntity<ApiError> duplicateChainBrand(DuplicateChainBrandException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiError("DUPLICATE_CHAIN_BRAND", e.getMessage()));
+	}
+
+	@ExceptionHandler(ChainNoteNotFoundException.class)
+	ResponseEntity<ApiError> chainNoteNotFound(ChainNoteNotFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("CHAIN_NOTE_NOT_FOUND", e.getMessage()));
+	}
+
+	@ExceptionHandler(InvalidChainNoteException.class)
+	ResponseEntity<ApiError> invalidChainNote(InvalidChainNoteException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 
