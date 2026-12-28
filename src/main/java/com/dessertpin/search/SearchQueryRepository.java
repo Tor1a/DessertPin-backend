@@ -1,12 +1,15 @@
 package com.dessertpin.search;
 
 import com.dessertpin.menu.MenuStatus;
+import com.dessertpin.search.dto.CandidateMatch;
 import com.dessertpin.search.dto.SearchResult;
 import com.dessertpin.search.dto.UnmatchedSearch;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -46,6 +49,30 @@ class SearchQueryRepository {
 				order by searches desc, last_searched_at desc
 				limit 100
 				""", (rs, i) -> new UnmatchedSearch(rs.getString("query_normalized"), rs.getLong("searches"),
-				rs.getObject("last_searched_at", OffsetDateTime.class).toInstant()), since.atOffset(ZoneOffset.UTC));
+				rs.getObject("last_searched_at", OffsetDateTime.class).toInstant(), List.of()), since.atOffset(ZoneOffset.UTC));
+	}
+
+	/**
+	 * 검색어별로 겹치는 후보 메뉴(이름순). 이름·별칭 중 하나가 검색어를 포함하거나 검색어에 포함되면 겹친다.
+	 * 관리자 전용이다. 공개 경로에서 쓰지 않는다.
+	 */
+	Map<String, List<CandidateMatch>> findCandidateMenus(List<String> searched) {
+		record Row(String query, CandidateMatch match) {
+		}
+		return jdbc.query("""
+				select q.query, m.id, m.name
+				from unnest(?) as q(query)
+				join menu_terms t on t.relation = 'ALIAS'
+				  and (strpos(t.term_normalized, q.query) > 0 or strpos(q.query, t.term_normalized) > 0)
+				join menus m on m.id = t.menu_id
+				where m.status = 'CANDIDATE'
+				group by q.query, m.id, m.name
+				order by m.name collate "C", m.id
+				""",
+				ps -> ps.setArray(1, ps.getConnection().createArrayOf("text", searched.toArray())),
+				(rs, i) -> new Row(rs.getString("query"),
+						new CandidateMatch("MENU", rs.getLong("id"), rs.getString("name"))))
+				.stream()
+				.collect(Collectors.groupingBy(Row::query, Collectors.mapping(Row::match, Collectors.toList())));
 	}
 }
