@@ -51,6 +51,16 @@ public class PlaceQueryRepository {
 				instant(rs, "last_verified_at"), instant(rs, "published_at")), menuId);
 	}
 
+	/** 상권 안의 공개 판매처 수. 공개 상권 화면과 같은 뷰에서 센다. */
+	public int countPublicStores(int menuId, int areaId) {
+		return jdbc.queryForObject("""
+				select count(distinct v.store_id)
+				from public_store_menus v
+				join store_areas sa on sa.store_id = v.store_id
+				where v.menu_id = ? and sa.area_id = ?
+				""", Integer.class, menuId, areaId);
+	}
+
 	/** 모든 상권. 이름순, 같으면 slug순. */
 	List<AreaRef> findAreas() {
 		return jdbc.query("select slug, name from areas order by name collate \"C\", slug",

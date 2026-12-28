@@ -25,6 +25,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.InvalidCsrfTokenException;
 import org.springframework.security.web.csrf.MissingCsrfTokenException;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import tools.jackson.databind.json.JsonMapper;
@@ -81,13 +82,17 @@ public class SecurityConfig {
 				.logout(l -> l.disable())
 				.securityContext(sc -> sc.securityContextRepository(repo))
 				// spa()가 저장소를 기본값으로 덮어쓰므로 반드시 먼저 호출하고, 주입한 저장소를 그 뒤에 지정한다.
-				.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
+				// 익명 이용 기록은 로그인 권한을 쓰지 않으므로 CSRF 토큰 없이 받는다.
+				.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository)
+						.ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults()
+								.matcher(HttpMethod.POST, "/api/public/events")))
 				.exceptionHandling(e -> e.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))
 				.authorizeHttpRequests(a -> a
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/admin/csrf").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/admin/login", "/api/admin/logout").permitAll()
 						.requestMatchers("/api/admin/**").authenticated()
+						.requestMatchers(HttpMethod.POST, "/api/public/events").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/public/**", "/actuator/health").permitAll()
 						.anyRequest().denyAll());
 		return http.build();
