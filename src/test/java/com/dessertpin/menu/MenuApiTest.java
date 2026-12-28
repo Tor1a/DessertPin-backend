@@ -291,4 +291,53 @@ class MenuApiTest extends IntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.progress").value(nullValue()));
 	}
+
+	@Test
+	void 상세의_발견_경로는_이_메뉴의_검색어와_블로그_단어를_오래된_순으로_준다() throws Exception {
+		int id = createOk("두쫀쿠", "dujjonku");
+		int other = createOk("버터떡", "butter");
+		searchDecision("두바이쫀득쿠키", "ALIASED", id, 3, "2026-12-02T00:00:00Z");
+		searchDecision("쫀득쿠키", "REGISTERED", id, 7, "2026-12-01T00:00:00Z");
+		searchDecision("버터모찌", "ALIASED", other, 2, "2026-11-01T00:00:00Z");
+		searchDecision("광고", "DISMISSED", null, 1, "2026-11-01T00:00:00Z");
+		long merged = discoveryTerm("두쫀쿠키", "MERGED", id, "2026-11-20");
+		discoveryTerm("두쫀", "REGISTERED", id, "2026-11-10");
+		discoveryTerm("버터떡빵", "MERGED", other, "2026-11-01");
+		discoveryTerm("대기", "PENDING", null, "2026-11-01");
+		jdbc.update("insert into discovery_term_daily(term_id, post_date, post_count) values "
+				+ "(?, '2026-11-20', 4), (?, '2026-11-21', 5)", merged, merged);
+
+		mvc.perform(admin.auth(get("/api/admin/menus/" + id)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.origins.searches[*].query", contains("쫀득쿠키", "두바이쫀득쿠키")))
+				.andExpect(jsonPath("$.origins.searches[0].action").value("REGISTERED"))
+				.andExpect(jsonPath("$.origins.searches[0].decidedAt").value("2026-12-01T00:00:00Z"))
+				.andExpect(jsonPath("$.origins.searches[0].searchesAtDecision").value(7))
+				.andExpect(jsonPath("$.origins.discoveries[*].term", contains("두쫀", "두쫀쿠키")))
+				.andExpect(jsonPath("$.origins.discoveries[0].postCount").value(0))
+				.andExpect(jsonPath("$.origins.discoveries[1].decision").value("MERGED"))
+				.andExpect(jsonPath("$.origins.discoveries[1].firstSeenDate").value("2026-11-20"))
+				.andExpect(jsonPath("$.origins.discoveries[1].postCount").value(9));
+	}
+
+	@Test
+	void 발견_경로가_없으면_빈_배열이다() throws Exception {
+		int id = createOk("두쫀쿠", "dujjonku");
+		mvc.perform(admin.auth(get("/api/admin/menus/" + id)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.origins.searches").isArray())
+				.andExpect(jsonPath("$.origins.searches").isEmpty())
+				.andExpect(jsonPath("$.origins.discoveries").isArray())
+				.andExpect(jsonPath("$.origins.discoveries").isEmpty());
+	}
+
+	private void searchDecision(String query, String action, Integer menuId, int searches, String decidedAt) {
+		jdbc.update("insert into search_query_decisions(query_normalized, action, menu_id, searches_at_decision, "
+				+ "decided_at) values (?, ?, ?, ?, ?::timestamptz)", query, action, menuId, searches, decidedAt);
+	}
+
+	private long discoveryTerm(String term, String decision, Integer menuId, String firstSeenDate) {
+		return jdbc.queryForObject("insert into discovery_terms(term, first_seen_date, decision, menu_id) "
+				+ "values (?, ?::date, ?, ?) returning id", Long.class, term, firstSeenDate, decision, menuId);
+	}
 }

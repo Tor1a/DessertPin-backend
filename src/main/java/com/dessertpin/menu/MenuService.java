@@ -2,6 +2,8 @@ package com.dessertpin.menu;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -11,6 +13,7 @@ import java.util.stream.Collectors;
 import com.dessertpin.menu.chain.ChainNoteService;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.menu.dto.AdminMenuDetailResponse;
+import com.dessertpin.menu.dto.MenuOrigins;
 import com.dessertpin.menu.dto.PublicStatusChange;
 import com.dessertpin.menu.photo.MenuPhotoService;
 import com.dessertpin.menu.photo.MenuPhotoStore;
@@ -199,13 +202,35 @@ public class MenuService {
 		}
 	}
 
-	/** 메뉴, 표기, 신호, 현재 단계의 사유, 사진 정보(바이트 제외), 체인 판매 정보를 쿼리 하나씩으로 읽는다. */
+	/** 메뉴, 표기, 신호, 현재 단계의 사유, 사진 정보(바이트 제외), 체인 판매 정보, 발견 경로를 쿼리 하나씩으로 읽는다. */
 	public AdminMenuDetailResponse detail(Integer id) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
 				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), currentStatusReason(menu).orElse(null),
 				currentPhoto(menu).orElse(null),
-				chainNotes.list(id), Instant.now(clock));
+				chainNotes.list(id), origins(id), Instant.now(clock));
+	}
+
+	private MenuOrigins origins(Integer menuId) {
+		List<MenuOrigins.Search> searches = jdbc.query("""
+				select query_normalized, action, decided_at, searches_at_decision
+				from search_query_decisions
+				where menu_id = ?
+				order by decided_at, query_normalized
+				""", (rs, i) -> new MenuOrigins.Search(rs.getString("query_normalized"), rs.getString("action"),
+				rs.getObject("decided_at", OffsetDateTime.class).toInstant(), rs.getInt("searches_at_decision")),
+				menuId);
+		List<MenuOrigins.Discovery> discoveries = jdbc.query("""
+				select t.term, t.decision, t.first_seen_date, coalesce(sum(d.post_count), 0) as post_count
+				from discovery_terms t
+				left join discovery_term_daily d on d.term_id = t.id
+				where t.menu_id = ?
+				group by t.id
+				order by t.first_seen_date, t.term
+				""", (rs, i) -> new MenuOrigins.Discovery(rs.getString("term"), rs.getString("decision"),
+				rs.getObject("first_seen_date", LocalDate.class), rs.getInt("post_count")),
+				menuId);
+		return new MenuOrigins(searches, discoveries);
 	}
 
 	/** 후보 메뉴의 근거 현황(메뉴 id별). 후보가 아닌 메뉴는 담지 않는다. 신호는 한 번에 읽는다. */
