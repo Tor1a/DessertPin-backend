@@ -340,13 +340,13 @@ class HomeApiTest extends IntegrationTest {
 	void 날짜는_한국_날짜다() throws Exception {
 		clock.set(Instant.parse("2026-12-21T03:00:00Z"));
 		int m = menu("m", "머랭");
-		UUID id = PublicFixtures.sell(jdbc, store("가", sinjung), m, null, "1 day");
-		jdbc.update("""
-				update store_menus set published_at = '2026-12-19T16:30:00Z', first_published_at = '2026-12-19T16:30:00Z'
-				where id = ?
-				""", id);
-		assertThat(LocalDate.ofInstant(Instant.parse("2026-12-19T16:30:00Z"), ZoneId.of("Asia/Seoul")))
-				.hasToString("2026-12-20");
+		UUID store = store("가", sinjung);
+		Instant published = Instant.parse("2026-12-19T16:30:00Z");
+		// 픽스처의 매장·메뉴 최초 공개는 실제 시각 기준이라, 판매 줄보다 이른 고정 시각으로 둔다.
+		storeFirstPublished(store, published.minus(Duration.ofDays(1)));
+		menuFirstPublished(m, published.minus(Duration.ofDays(1)));
+		line(store, m, null, published, published);
+		assertThat(koreanDate(published)).isEqualTo("2026-12-20");
 
 		home().andExpect(jsonPath("$.arrivals[0].entries[0].date").value("2026-12-20"));
 	}
