@@ -20,7 +20,7 @@ public record AdminMenuDetailResponse(Integer id, String slug, String name, Menu
 		PromotionRule.Evaluation evaluation = PromotionRule.evaluate(signals, now);
 		return new AdminMenuDetailResponse(m.getId(), m.getSlug(), m.getName(), m.getStatus(), m.getDetectedAt(),
 				m.getTrendingAt(), m.getFirstSignalAt(), terms.stream().map(TermResponse::from).toList(),
-				signals.stream().map(SignalResponse::from).toList(), evaluation.qualifiedTypes(),
+				evaluation.judged().stream().map(SignalResponse::from).toList(), evaluation.qualifiedTypes(),
 				evaluation.promotable(), null);
 	}
 

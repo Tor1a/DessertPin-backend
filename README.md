@@ -83,9 +83,9 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/admin/login`, `POST /api/admin/logout` | 관리자 로그인, 로그아웃 |
 | `GET /api/admin/me` | 로그인 상태 확인 |
 | `GET /api/admin/menus`, `POST /api/admin/menus` | 메뉴 목록, 등록 |
-| `GET /api/admin/menus/{id}` | 메뉴 상세: 메뉴, 표기·관련 브랜드, 신호 |
+| `GET /api/admin/menus/{id}` | 메뉴 상세: 메뉴, 표기·관련 브랜드, 신호. 신호마다 판정(인정·만료·중복)과 만료 시각 |
 | `PATCH /api/admin/menus/{id}` | 메뉴 이름·slug 수정(공개 중이면 이전·새 주소 재생성 요청) |
-| `PATCH /api/admin/menus/{id}/status` | 메뉴 상태 변경. 후보 → 유행은 서로 독립된 신호 2종 이상이어야 하며, 모자라면 409 `INSUFFICIENT_SIGNALS` |
+| `PATCH /api/admin/menus/{id}/status` | 메뉴 상태 변경. 후보 → 유행은 서로 독립된 신호 2종 이상이어야 하며, 모자라면 409 `INSUFFICIENT_SIGNALS`. 만료(공급 60일, 그 밖 30일)·중복 신호는 세지 않는다 |
 | `GET /api/admin/menus/{id}/terms`, `POST /api/admin/menus/{id}/terms` | 메뉴의 표기 변형·관련 브랜드 목록, 등록 |
 | `DELETE /api/admin/menus/{id}/terms/{termId}` | 표기 변형·관련 브랜드 삭제 |
 | `POST /api/admin/menus/{id}/signals`, `DELETE /api/admin/menus/{id}/signals/{signalId}` | 유행 판정 근거(신호) 기록, 삭제 |
@@ -113,6 +113,14 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/public/search?q=` | 메뉴 검색(정규화 2~30자, 결과 최대 20개). 검색어 기록은 시간당 2,000건까지 |
 
 변경 요청에는 `X-XSRF-TOKEN` 헤더가 필요하다. 오류 응답은 `{code, message}` 형식이다.
+
+## 신호 판정
+
+- 판정 결과는 신호마다 인정(`COUNTED`)·만료(`EXPIRED`)·중복(`DUPLICATE`) 중 하나다. 만료·중복 신호는 지우지 않고 판정에서만 뺀다.
+- 유효기간은 관찰 시각부터 공급 60일, 그 밖(외부 수요·내부 수요·관측)은 30일이며, 그 시각이 되면 만료다.
+- 식별값: 공급·관측은 출처(앞의 `@`를 떼고 대소문자 무시)와 근거 게시물 주소(`www.`·`m.`, 추적 쿼리, 끝의 `/` 등 표기 차이 무시) 중 하나라도 같으면 같은 근거다. 수요는 종류·출처·관찰일(한국 시간)이 모두 같으면 같은 근거다.
+- 식별값이 겹치면 먼저 관찰된 것이 원본이고 나머지는 중복이다. 원본이 만료돼도 중복이 그 자리를 이어받지 않는다.
+- 공급·관측은 인정 2건 이상, 수요는 인정 1건 이상이면 그 종류를 인정하고, 인정 종류가 2개 이상이면 승격할 수 있다.
 
 ## 검색 추이
 

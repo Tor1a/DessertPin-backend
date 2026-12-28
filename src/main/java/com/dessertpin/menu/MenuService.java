@@ -112,14 +112,15 @@ public class MenuService {
 	@Transactional
 	public Menu changeStatus(Integer id, MenuStatus next) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
+		Instant now = Instant.now(clock);
 		if (menu.getStatus() == MenuStatus.CANDIDATE && next == MenuStatus.TRENDING) {
 			List<MenuSignal> all = signals.findAllByMenuId(id);
-			PromotionRule.Evaluation evaluation = PromotionRule.evaluate(all, Instant.now(clock));
+			PromotionRule.Evaluation evaluation = PromotionRule.evaluate(all, now);
 			if (!evaluation.promotable()) {
 				throw new InsufficientSignalsException(evaluation.qualifiedTypes());
 			}
 		}
-		menu.changeStatus(next, Instant.now(clock));
+		menu.changeStatus(next, now);
 		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));
 		return menu;
 	}

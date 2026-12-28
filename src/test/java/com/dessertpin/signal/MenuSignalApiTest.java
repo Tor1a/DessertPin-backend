@@ -1,6 +1,7 @@
 package com.dessertpin.signal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -204,6 +205,39 @@ class MenuSignalApiTest extends IntegrationTest {
 		mvc.perform(admin.auth(delete("/api/admin/menus/" + a + "/signals/999999")))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SIGNAL_NOT_FOUND"));
 		assertThat(jdbc.queryForObject("select count(*) from menu_signals", Integer.class)).isEqualTo(1);
+	}
+
+	long insert(int menuId, String type, String sourceKey, String observedAt) {
+		return jdbc.queryForObject("insert into menu_signals (menu_id, signal_type, source_key, observed_at)"
+				+ " values (?, ?, ?, ?::timestamptz) returning id", Long.class, menuId, type, sourceKey, observedAt);
+	}
+
+	@Test
+	void 상세의_신호마다_판정과_만료_시각이_나온다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		long original = insert(id, "SUPPLY", "store:a", "2026-12-19T00:00:00Z");
+		long duplicate = insert(id, "SUPPLY", "store:a", "2026-12-20T00:00:00Z");
+		long expired = insert(id, "OBSERVATION", "cafe.a", "2026-11-11T00:00:00Z");
+		long demand = insert(id, "EXTERNAL_DEMAND", null, "2026-12-21T00:00:00Z");
+		detail(id).andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "private, no-store"))
+				.andExpect(jsonPath("$.signals[0].id").value(demand))
+				.andExpect(jsonPath("$.signals[0].standing").value("COUNTED"))
+				.andExpect(jsonPath("$.signals[0].expiresAt").value("2027-01-20T00:00:00Z"))
+				.andExpect(jsonPath("$.signals[0].duplicateOfId").value(nullValue()))
+				.andExpect(jsonPath("$.signals[1].id").value(duplicate))
+				.andExpect(jsonPath("$.signals[1].standing").value("DUPLICATE"))
+				.andExpect(jsonPath("$.signals[1].expiresAt").value(nullValue()))
+				.andExpect(jsonPath("$.signals[1].duplicateOfId").value(original))
+				.andExpect(jsonPath("$.signals[2].id").value(original))
+				.andExpect(jsonPath("$.signals[2].standing").value("COUNTED"))
+				.andExpect(jsonPath("$.signals[2].expiresAt").value("2027-02-17T00:00:00Z"))
+				.andExpect(jsonPath("$.signals[3].id").value(expired))
+				.andExpect(jsonPath("$.signals[3].standing").value("EXPIRED"))
+				.andExpect(jsonPath("$.signals[3].expiresAt").value("2026-12-11T00:00:00Z"))
+				.andExpect(jsonPath("$.qualifiedSignalTypes.length()").value(1))
+				.andExpect(jsonPath("$.qualifiedSignalTypes[0]").value("EXTERNAL_DEMAND"))
+				.andExpect(jsonPath("$.promotable").value(false));
 	}
 
 	@Test
