@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 // 공개 대상은 public_store_menus 뷰에서만 고른다. 뷰에 없는 열만 원본 테이블에서 가져온다.
+// DB 기본 정렬(en_US)은 한글을 가나다순으로 놓지 않아 이름은 "C" 정렬(코드값 순)을 쓴다.
 @Repository
 @RequiredArgsConstructor
 public class PlaceQueryRepository {
@@ -61,7 +62,7 @@ public class PlaceQueryRepository {
 				from store_areas sa
 				join areas a on a.id = sa.area_id
 				where sa.store_id in (%s)
-				order by a.name, a.slug
+				order by a.name collate "C", a.slug
 				""".formatted(placeholders), rs -> {
 			areas.computeIfAbsent(rs.getObject("store_id", UUID.class), id -> new ArrayList<>())
 					.add(new AreaRef(rs.getString("slug"), rs.getString("name")));
@@ -74,7 +75,7 @@ public class PlaceQueryRepository {
 				select brand_name, source_url, checked_on
 				from menu_chain_notes
 				where menu_id = ?
-				order by checked_on desc, brand_name
+				order by checked_on desc, brand_name collate "C"
 				""", (rs, i) -> new ChainNote(rs.getString("brand_name"), rs.getString("source_url"),
 				rs.getObject("checked_on", LocalDate.class)), menuId);
 	}
@@ -85,14 +86,14 @@ public class PlaceQueryRepository {
 				select slug, name, trending_at
 				from menus
 				where status = 'TRENDING' and trending_at >= ?
-				order by trending_at desc, name
+				order by trending_at desc, name collate "C"
 				limit 10
 				""", (rs, i) -> new NewlyTrending(rs.getString("slug"), rs.getString("name"),
 				instant(rs, "trending_at")), since.atOffset(ZoneOffset.UTC));
 	}
 
 	List<MenuRef> findTrendingMenus() {
-		return jdbc.query("select slug, name from menus where status = 'TRENDING' order by name",
+		return jdbc.query("select slug, name from menus where status = 'TRENDING' order by name collate \"C\"",
 				(rs, i) -> new MenuRef(rs.getString("slug"), rs.getString("name")));
 	}
 
@@ -118,11 +119,11 @@ public class PlaceQueryRepository {
 				  group by a.slug, a.name, day, m.slug, m.name
 				)
 				select * from (
-				  select l.*, row_number() over (partition by l.slug order by l.day desc, l.menu_name) as rn
+				  select l.*, row_number() over (partition by l.slug order by l.day desc, l.menu_name collate "C") as rn
 				  from lines l
 				) x
 				where rn <= 20
-				order by area_name, slug, day desc, menu_name
+				order by area_name collate "C", slug, day desc, menu_name collate "C"
 				""", rs -> {
 			String slug = rs.getString("slug");
 			String name = rs.getString("area_name");

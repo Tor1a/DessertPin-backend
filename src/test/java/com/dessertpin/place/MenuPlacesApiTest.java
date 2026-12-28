@@ -84,6 +84,19 @@ class MenuPlacesApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 상권_한글_이름은_가나다순이다() throws Exception {
+		int ha = PublicFixtures.area(jdbc, "ha", "하", 37.5, 126.7);
+		int ganadara = PublicFixtures.area(jdbc, "ganadara", "가나다라", 37.5, 126.7);
+		sell(store("가게A", ha, ganadara), null, "1 day");
+
+		places("meringue").andExpect(status().isOk())
+				.andExpect(jsonPath("$.stores[0].areas[0].name").value("가나다라"))
+				.andExpect(jsonPath("$.stores[0].areas[1].name").value("하"))
+				.andExpect(jsonPath("$.areas[0].name").value("가나다라"))
+				.andExpect(jsonPath("$.areas[1].name").value("하"));
+	}
+
+	@Test
 	void 매장_단위_날짜는_줄_중_가장_최근_공개와_확인_가장_이른_최초_확인이다() throws Exception {
 		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 		LocalDate today = LocalDate.now();

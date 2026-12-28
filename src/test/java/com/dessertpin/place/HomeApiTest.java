@@ -134,6 +134,16 @@ class HomeApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 한글_이름은_가나다순이다() throws Exception {
+		menu("ha", "하");
+		menu("ganadara", "가나다라");
+
+		List<String> names = read("$.tracking[*].name");
+
+		assertThat(names).containsExactly("가나다라", "하");
+	}
+
+	@Test
 	void 같은_날_들어온_메뉴는_매장_수를_한_줄로_센다() throws Exception {
 		int m = menu("m", "머랭");
 		UUID a = store("가", sinjung);
