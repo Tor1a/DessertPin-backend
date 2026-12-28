@@ -1,0 +1,141 @@
+package com.dessertpin.place;
+
+import com.dessertpin.place.dto.AreaRef;
+import com.dessertpin.place.dto.ChainNote;
+import com.dessertpin.place.dto.HomeResponse.AreaArrivals;
+import com.dessertpin.place.dto.HomeResponse.ArrivalEntry;
+import com.dessertpin.place.dto.HomeResponse.MenuRef;
+import com.dessertpin.place.dto.HomeResponse.NewlyTrending;
+import com.dessertpin.survey.PurchaseMode;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+// 공개 대상은 public_store_menus 뷰에서만 고른다. 뷰에 없는 열만 원본 테이블에서 가져온다.
+// DB 기본 정렬(en_US)은 한글을 가나다순으로 놓지 않아 이름은 "C" 정렬(코드값 순)을 쓴다.
+@Repository
+@RequiredArgsConstructor
+public class PlaceQueryRepository {
+
+	private final JdbcTemplate jdbc;
+
+	List<OfferingRow> findPublicOfferings(int menuId) {
+		return jdbc.query("""
+				select v.store_id, s.name, s.address, s.lat, s.lng, s.instagram_handle,
+				       sm.display_name, sm.price, v.purchase_mode, v.sale_note, v.source_url,
+				       v.first_seen_on, v.last_verified_at, v.published_at
+				from public_store_menus v
+				join store_menus sm on sm.id = v.store_menu_id
+				join stores s on s.id = v.store_id
+				where v.menu_id = ?
+				""", (rs, i) -> new OfferingRow(rs.getObject("store_id", UUID.class), rs.getString("name"),
+				rs.getString("address"), rs.getDouble("lat"), rs.getDouble("lng"), rs.getString("instagram_handle"),
+				rs.getString("display_name"), rs.getObject("price", Integer.class),
+				PurchaseMode.valueOf(rs.getString("purchase_mode")), rs.getString("sale_note"),
+				rs.getString("source_url"), rs.getObject("first_seen_on", LocalDate.class),
+				instant(rs, "last_verified_at"), instant(rs, "published_at")), menuId);
+	}
+
+	/** 매장별 상권. 상권 이름순, 같으면 slug순. 상권이 없는 매장은 맵에 없다. */
+	public Map<UUID, List<AreaRef>> findAreasOfStores(Collection<UUID> storeIds) {
+		Map<UUID, List<AreaRef>> areas = new HashMap<>();
+		if (storeIds.isEmpty()) {
+			return areas;
+		}
+		String placeholders = String.join(",", Collections.nCopies(storeIds.size(), "?"));
+		jdbc.query("""
+				select sa.store_id, a.slug, a.name
+				from store_areas sa
+				join areas a on a.id = sa.area_id
+				where sa.store_id in (%s)
+				order by a.name collate "C", a.slug
+				""".formatted(placeholders), rs -> {
+			areas.computeIfAbsent(rs.getObject("store_id", UUID.class), id -> new ArrayList<>())
+					.add(new AreaRef(rs.getString("slug"), rs.getString("name")));
+		}, storeIds.toArray());
+		return areas;
+	}
+
+	public List<ChainNote> findChainNotes(int menuId) {
+		return jdbc.query("""
+				select brand_name, source_url, checked_on
+				from menu_chain_notes
+				where menu_id = ?
+				order by checked_on desc, brand_name collate "C"
+				""", (rs, i) -> new ChainNote(rs.getString("brand_name"), rs.getString("source_url"),
+				rs.getObject("checked_on", LocalDate.class)), menuId);
+	}
+
+	/** since 이후에 유행이 시작된 TRENDING 메뉴를 최신순으로 10개까지. */
+	List<NewlyTrending> findNewlyTrending(Instant since) {
+		return jdbc.query("""
+				select slug, name, trending_at
+				from menus
+				where status = 'TRENDING' and trending_at >= ?
+				order by trending_at desc, name collate "C"
+				limit 10
+				""", (rs, i) -> new NewlyTrending(rs.getString("slug"), rs.getString("name"),
+				instant(rs, "trending_at")), since.atOffset(ZoneOffset.UTC));
+	}
+
+	List<MenuRef> findTrendingMenus() {
+		return jdbc.query("select slug, name from menus where status = 'TRENDING' order by name collate \"C\"",
+				(rs, i) -> new MenuRef(rs.getString("slug"), rs.getString("name")));
+	}
+
+	/**
+	 * 매장 × 메뉴의 가장 이른 공개 시각이 since 이후인 것만 상권 · 한국 날짜 · 메뉴로 묶는다.
+	 * 상권은 이름순(같으면 slug순), 상권마다 최신 날짜 · 메뉴 이름순으로 20줄까지.
+	 */
+	List<AreaArrivals> findArrivals(Instant since) {
+		Map<String, AreaArrivals> areas = new LinkedHashMap<>();
+		jdbc.query("""
+				with firsts as (
+				  select v.store_id, v.menu_id, min(v.published_at) as first_pub
+				  from public_store_menus v
+				  group by v.store_id, v.menu_id
+				), lines as (
+				  select a.slug, a.name as area_name, (f.first_pub at time zone 'Asia/Seoul')::date as day,
+				         m.slug as menu_slug, m.name as menu_name, count(distinct f.store_id) as store_count
+				  from firsts f
+				  join store_areas sa on sa.store_id = f.store_id
+				  join areas a on a.id = sa.area_id
+				  join menus m on m.id = f.menu_id
+				  where f.first_pub >= ?
+				  group by a.slug, a.name, day, m.slug, m.name
+				)
+				select * from (
+				  select l.*, row_number() over (partition by l.slug order by l.day desc, l.menu_name collate "C") as rn
+				  from lines l
+				) x
+				where rn <= 20
+				order by area_name collate "C", slug, day desc, menu_name collate "C"
+				""", rs -> {
+			String slug = rs.getString("slug");
+			String name = rs.getString("area_name");
+			areas.computeIfAbsent(slug, s -> new AreaArrivals(s, name, new ArrayList<>()))
+					.entries()
+					.add(new ArrivalEntry(rs.getObject("day", LocalDate.class), rs.getString("menu_slug"),
+							rs.getString("menu_name"), rs.getInt("store_count")));
+		}, since.atOffset(ZoneOffset.UTC));
+		return List.copyOf(areas.values());
+	}
+
+	private static Instant instant(ResultSet rs, String column) throws SQLException {
+		return rs.getObject(column, OffsetDateTime.class).toInstant();
+	}
+}

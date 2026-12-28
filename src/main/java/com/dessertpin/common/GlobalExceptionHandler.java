@@ -3,6 +3,7 @@ package com.dessertpin.common;
 import com.dessertpin.area.AreaInUseException;
 import com.dessertpin.area.AreaNotFoundException;
 import com.dessertpin.area.DuplicateAreaException;
+import com.dessertpin.area.ReservedAreaSlugException;
 import com.dessertpin.area.UnknownAreaException;
 import com.dessertpin.discovery.DiscoveryAlreadyDecidedException;
 import com.dessertpin.discovery.DiscoveryAlreadyRunningException;
@@ -93,6 +94,11 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(UnknownAreaException.class)
 	ResponseEntity<ApiError> unknownArea(UnknownAreaException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(ReservedAreaSlugException.class)
+	ResponseEntity<ApiError> reservedAreaSlug(ReservedAreaSlugException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 
