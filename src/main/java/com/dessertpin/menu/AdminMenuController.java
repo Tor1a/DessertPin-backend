@@ -6,9 +6,11 @@ import com.dessertpin.menu.dto.ChangeStatusRequest;
 import com.dessertpin.menu.dto.CreateMenuRequest;
 import com.dessertpin.menu.dto.StatusReasonRequest;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
+import com.dessertpin.signal.SignalProgress;
 import com.dessertpin.trend.TrendService;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -34,8 +36,10 @@ public class AdminMenuController {
 
 	@GetMapping
 	ResponseEntity<List<AdminMenuResponse>> list() {
+		List<Menu> menus = service.findAll();
+		Map<Integer, SignalProgress> progress = service.candidateProgress(menus);
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE)
-				.body(service.findAll().stream().map(AdminMenuResponse::from).toList());
+				.body(menus.stream().map(m -> AdminMenuResponse.from(m, progress.get(m.getId()))).toList());
 	}
 
 	@GetMapping("/{id}")

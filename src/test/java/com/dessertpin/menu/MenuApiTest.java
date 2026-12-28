@@ -1,5 +1,6 @@
 package com.dessertpin.menu;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -254,5 +255,40 @@ class MenuApiTest extends IntegrationTest {
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 		}
+	}
+
+	@Test
+	void 목록과_상세의_근거_현황은_후보에만_있다() throws Exception {
+		int candidate = createOk("후보메뉴", "hubo");
+		int trending = createOk("유행메뉴", "trend");
+		Signals.qualify(jdbc, trending);
+		changeStatus(trending, "{\"status\":\"TRENDING\"}").andExpect(status().isOk());
+		jdbc.update("insert into menu_signals (menu_id, signal_type, source_key, observed_at) "
+				+ "values (?, 'SUPPLY', 'cafe.a', now())", candidate);
+		jdbc.update("insert into menu_signals (menu_id, signal_type, observed_at) values (?, 'EXTERNAL_DEMAND', now())",
+				candidate);
+
+		mvc.perform(admin.auth(get("/api/admin/menus")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].id").value(trending))
+				.andExpect(jsonPath("$[0].progress").value(nullValue()))
+				.andExpect(jsonPath("$[1].progress.types[*].type",
+						contains("SUPPLY", "EXTERNAL_DEMAND", "INTERNAL_DEMAND", "OBSERVATION")))
+				.andExpect(jsonPath("$[1].progress.types[0].counted").value(1))
+				.andExpect(jsonPath("$[1].progress.types[0].required").value(2))
+				.andExpect(jsonPath("$[1].progress.types[0].qualified").value(false))
+				.andExpect(jsonPath("$[1].progress.types[0].earliestExpiry").isString())
+				.andExpect(jsonPath("$[1].progress.types[2].earliestExpiry").value(nullValue()))
+				.andExpect(jsonPath("$[1].progress.typesNeeded").value(1))
+				.andExpect(jsonPath("$[1].progress.promotable").value(false));
+
+		mvc.perform(admin.auth(get("/api/admin/menus/" + candidate)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.progress.types.length()").value(4))
+				.andExpect(jsonPath("$.progress.types[1].qualified").value(true))
+				.andExpect(jsonPath("$.progress.typesNeeded").value(1));
+		mvc.perform(admin.auth(get("/api/admin/menus/" + trending)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.progress").value(nullValue()));
 	}
 }

@@ -1,12 +1,13 @@
 package com.dessertpin.dashboard;
 
+import com.dessertpin.signal.SignalProgress;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 /** 관리자 홈의 오늘 할 일. */
 public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, Discoveries discoveries,
-		Searches searches, NoStoreViews noStoreViews) {
+		Searches searches, NoStoreViews noStoreViews, List<NearPromotion> nearPromotion) {
 
 	public record Survey(int unchecked, int overdue, List<DueStore> top) {
 	}
@@ -16,6 +17,10 @@ public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, 
 	}
 
 	public record PromotableMenu(Integer id, String name) {
+	}
+
+	/** earliestExpiry는 인정 중인 신호 중 가장 빠른 만료 시각. */
+	public record NearPromotion(Integer id, String name, SignalProgress progress, Instant earliestExpiry) {
 	}
 
 	public record Discoveries(int pending) {

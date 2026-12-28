@@ -37,6 +37,11 @@ public final class PromotionRule {
 	public record Evaluation(List<Judged> judged, List<SignalType> qualifiedTypes, boolean promotable) {
 	}
 
+	/** 그 종류를 인정하는 데 필요한 원본 신호 수. */
+	public static int requiredCount(SignalType type) {
+		return type.needsSourceKey() ? REQUIRED_SOURCES : 1;
+	}
+
 	/** 중복을 먼저 가리고 남은 원본에 유효기간을 적용한다. 중복은 원본이 만료돼도 그 자리를 이어받지 않는다.
 	    SUPPLY·OBSERVATION은 인정 2건 이상(식별값 규칙상 출처가 모두 다르다), 수요는 1건 이상이면 그 종류를 인정한다. */
 	public static Evaluation evaluate(Collection<MenuSignal> signals, Instant now) {
@@ -65,7 +70,7 @@ public final class PromotionRule {
 		// EnumMap이라 enum 선언 순서로 나온다.
 		List<SignalType> qualified = new ArrayList<>();
 		counted.forEach((type, count) -> {
-			if (count >= (type.needsSourceKey() ? REQUIRED_SOURCES : 1)) {
+			if (count >= requiredCount(type)) {
 				qualified.add(type);
 			}
 		});

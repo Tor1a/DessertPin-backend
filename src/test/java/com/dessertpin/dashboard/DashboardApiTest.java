@@ -138,6 +138,53 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 승격_임박은_한_종_인정에_공급이나_관찰이_하나_있는_후보() throws Exception {
+		int supply = candidate("supply", "공급임박");
+		signal(supply, "EXTERNAL_DEMAND", null, 1);
+		signal(supply, "SUPPLY", "cafe.a", 1);
+		int observed = candidate("observed", "관찰임박");
+		signal(observed, "SUPPLY", "cafe.a", 1);
+		signal(observed, "SUPPLY", "cafe.b", 1);
+		signal(observed, "OBSERVATION", "me", 2);
+
+		int promotable = candidate("done", "승격가능");
+		signal(promotable, "EXTERNAL_DEMAND", null, 1);
+		signal(promotable, "INTERNAL_DEMAND", null, 1);
+		signal(promotable, "SUPPLY", "cafe.a", 1);
+		int noQualified = candidate("none", "인정없음");
+		signal(noQualified, "SUPPLY", "cafe.a", 1);
+		int noPartial = candidate("demand", "수요만");
+		signal(noPartial, "EXTERNAL_DEMAND", null, 1);
+		int expiredPartial = candidate("expired", "만료");
+		signal(expiredPartial, "EXTERNAL_DEMAND", null, 1);
+		signal(expiredPartial, "SUPPLY", "cafe.a", 16);
+		int trending = PublicFixtures.menu(jdbc, "t", "유행", "TRENDING");
+		signal(trending, "EXTERNAL_DEMAND", null, 1);
+		signal(trending, "SUPPLY", "cafe.a", 1);
+
+		dashboard()
+				.andExpect(jsonPath("$.nearPromotion[*].id", contains(observed, supply)))
+				.andExpect(jsonPath("$.nearPromotion[1].name").value("공급임박"))
+				// 외부 수요(7일)가 공급(15일)보다 먼저 만료된다.
+				.andExpect(jsonPath("$.nearPromotion[1].earliestExpiry").value("2027-01-03T03:00:00Z"))
+				.andExpect(jsonPath("$.nearPromotion[1].progress.typesNeeded").value(1))
+				.andExpect(jsonPath("$.nearPromotion[1].progress.types[0].counted").value(1))
+				.andExpect(jsonPath("$.nearPromotion[1].progress.types.length()").value(4));
+	}
+
+	@Test
+	void 승격_임박은_만료가_이른_순_5개까지() throws Exception {
+		// 등록 순서를 만료 순서와 반대로 둔다.
+		for (int daysAgo = 1; daysAgo <= 6; daysAgo++) {
+			int menu = candidate("m" + daysAgo, "후보" + daysAgo);
+			signal(menu, "EXTERNAL_DEMAND", null, daysAgo);
+			signal(menu, "SUPPLY", "cafe.a", 1);
+		}
+
+		dashboard().andExpect(jsonPath("$.nearPromotion[*].name", contains("후보6", "후보5", "후보4", "후보3", "후보2")));
+	}
+
+	@Test
 	void 새_후보_수는_새_후보_목록과_같다() throws Exception {
 		discovery("두바이쫀득쿠키", 9);
 		discovery("머랭쿠키", 8);
@@ -236,6 +283,15 @@ class DashboardApiTest extends IntegrationTest {
 	@Test
 	void 로그인_없이_401() throws Exception {
 		mvc.perform(get("/api/admin/dashboard")).andExpect(status().isUnauthorized());
+	}
+
+	private int candidate(String slug, String name) {
+		return PublicFixtures.menu(jdbc, slug, name, "CANDIDATE");
+	}
+
+	private void signal(int menuId, String type, String sourceKey, int daysAgo) {
+		jdbc.update("insert into menu_signals (menu_id, signal_type, source_key, observed_at) values (?, ?, ?, ?)",
+				menuId, type, sourceKey, NOW.minus(Duration.ofDays(daysAgo)).atOffset(ZoneOffset.UTC));
 	}
 
 	private void areaView(UUID visitorId, int areaId, int menuId, int storeCount, Instant at) {

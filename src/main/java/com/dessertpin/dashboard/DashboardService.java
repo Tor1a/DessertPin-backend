@@ -3,11 +3,11 @@ package com.dessertpin.dashboard;
 import com.dessertpin.discovery.DiscoveryQueryService;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuRepository;
+import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.search.SearchService;
 import com.dessertpin.search.dto.UnmatchedSearch;
-import com.dessertpin.signal.MenuSignalRepository;
-import com.dessertpin.signal.PromotionRule;
+import com.dessertpin.signal.SignalProgress;
 import com.dessertpin.survey.SurveyDue;
 import com.dessertpin.survey.SurveyQueryService;
 import com.dessertpin.survey.dto.SurveyCounts;
@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -31,20 +32,23 @@ public class DashboardService {
 
 	private static final int TOP_STORES = 5;
 	private static final int TOP_NO_STORE_VIEWS = 5;
+	private static final int TOP_NEAR_PROMOTION = 5;
 	private static final Duration NO_STORE_VIEW_WINDOW = Duration.ofDays(7);
 
 	private final SurveyQueryService surveys;
 	private final MenuRepository menus;
-	private final MenuSignalRepository signals;
+	private final MenuService menuService;
 	private final DiscoveryQueryService discoveries;
 	private final SearchService searches;
 	private final Clock clock;
 	private final JdbcTemplate jdbc;
 
 	public DashboardResponse dashboard() {
-		return new DashboardResponse(survey(), promotable(),
+		List<Menu> candidates = menus.findAllByStatusInOrderByIdAsc(List.of(MenuStatus.CANDIDATE));
+		Map<Integer, SignalProgress> progress = menuService.candidateProgress(candidates);
+		return new DashboardResponse(survey(), promotable(candidates, progress),
 				new DashboardResponse.Discoveries(discoveries.pendingTerms().size()), unmatched(),
-				noStoreViews());
+				noStoreViews(), nearPromotion(candidates, progress));
 	}
 
 	private DashboardResponse.Survey survey() {
@@ -58,12 +62,23 @@ public class DashboardService {
 		return new DashboardResponse.Survey(counts.unchecked(), counts.overdue(), top);
 	}
 
-	private List<DashboardResponse.PromotableMenu> promotable() {
-		Instant now = clock.instant();
-		return menus.findAllByStatusInOrderByIdAsc(List.of(MenuStatus.CANDIDATE)).stream()
-				.filter(m -> PromotionRule.evaluate(signals.findAllByMenuId(m.getId()), now).promotable())
+	private List<DashboardResponse.PromotableMenu> promotable(List<Menu> candidates,
+			Map<Integer, SignalProgress> progress) {
+		return candidates.stream()
+				.filter(m -> progress.get(m.getId()).promotable())
 				.sorted(Comparator.comparing(Menu::getName))
 				.map(m -> new DashboardResponse.PromotableMenu(m.getId(), m.getName()))
+				.toList();
+	}
+
+	private List<DashboardResponse.NearPromotion> nearPromotion(List<Menu> candidates,
+			Map<Integer, SignalProgress> progress) {
+		return candidates.stream()
+				.filter(m -> progress.get(m.getId()).nearPromotion())
+				.map(m -> new DashboardResponse.NearPromotion(m.getId(), m.getName(), progress.get(m.getId()),
+						progress.get(m.getId()).earliestExpiry()))
+				.sorted(Comparator.comparing(DashboardResponse.NearPromotion::earliestExpiry))
+				.limit(TOP_NEAR_PROMOTION)
 				.toList();
 	}
 

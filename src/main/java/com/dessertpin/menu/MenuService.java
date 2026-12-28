@@ -3,8 +3,11 @@ package com.dessertpin.menu;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import com.dessertpin.menu.chain.ChainNoteService;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.menu.dto.AdminMenuDetailResponse;
@@ -17,6 +20,7 @@ import com.dessertpin.signal.InsufficientSignalsException;
 import com.dessertpin.signal.MenuSignal;
 import com.dessertpin.signal.MenuSignalRepository;
 import com.dessertpin.signal.PromotionRule;
+import com.dessertpin.signal.SignalProgress;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -202,6 +206,19 @@ public class MenuService {
 				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), currentStatusReason(menu).orElse(null),
 				currentPhoto(menu).orElse(null),
 				chainNotes.list(id), Instant.now(clock));
+	}
+
+	/** 후보 메뉴의 근거 현황(메뉴 id별). 후보가 아닌 메뉴는 담지 않는다. 신호는 한 번에 읽는다. */
+	public Map<Integer, SignalProgress> candidateProgress(List<Menu> menus) {
+		List<Integer> ids = menus.stream()
+				.filter(m -> m.getStatus() == MenuStatus.CANDIDATE)
+				.map(Menu::getId)
+				.toList();
+		Map<Integer, List<MenuSignal>> byMenu = signals.findAllByMenuIdIn(ids).stream()
+				.collect(Collectors.groupingBy(MenuSignal::getMenuId));
+		Instant now = Instant.now(clock);
+		return ids.stream().collect(Collectors.toMap(Function.identity(),
+				id -> SignalProgress.of(PromotionRule.evaluate(byMenu.getOrDefault(id, List.of()), now))));
 	}
 
 	/** 사진 바이트는 읽지 않고 주소와 출처만 만든다. */
