@@ -223,7 +223,7 @@ class MenuSignalApiTest extends IntegrationTest {
 				.andExpect(header().string("Cache-Control", "private, no-store"))
 				.andExpect(jsonPath("$.signals[0].id").value(demand))
 				.andExpect(jsonPath("$.signals[0].standing").value("COUNTED"))
-				.andExpect(jsonPath("$.signals[0].expiresAt").value("2027-01-20T00:00:00Z"))
+				.andExpect(jsonPath("$.signals[0].expiresAt").value("2026-12-28T00:00:00Z"))
 				.andExpect(jsonPath("$.signals[0].duplicateOfId").value(nullValue()))
 				.andExpect(jsonPath("$.signals[1].id").value(duplicate))
 				.andExpect(jsonPath("$.signals[1].standing").value("DUPLICATE"))
@@ -231,10 +231,10 @@ class MenuSignalApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.signals[1].duplicateOfId").value(original))
 				.andExpect(jsonPath("$.signals[2].id").value(original))
 				.andExpect(jsonPath("$.signals[2].standing").value("COUNTED"))
-				.andExpect(jsonPath("$.signals[2].expiresAt").value("2027-02-17T00:00:00Z"))
+				.andExpect(jsonPath("$.signals[2].expiresAt").value("2027-01-03T00:00:00Z"))
 				.andExpect(jsonPath("$.signals[3].id").value(expired))
 				.andExpect(jsonPath("$.signals[3].standing").value("EXPIRED"))
-				.andExpect(jsonPath("$.signals[3].expiresAt").value("2026-12-11T00:00:00Z"))
+				.andExpect(jsonPath("$.signals[3].expiresAt").value("2026-11-18T00:00:00Z"))
 				.andExpect(jsonPath("$.qualifiedSignalTypes.length()").value(1))
 				.andExpect(jsonPath("$.qualifiedSignalTypes[0]").value("EXTERNAL_DEMAND"))
 				.andExpect(jsonPath("$.promotable").value(false));
@@ -245,11 +245,11 @@ class MenuSignalApiTest extends IntegrationTest {
 		int id = menu("두쫀쿠", "dujjonku");
 		detail(id).andExpect(jsonPath("$.qualifiedSignalTypes.length()").value(0))
 				.andExpect(jsonPath("$.promotable").value(false));
-		addOk(id, "{\"signalType\":\"INTERNAL_DEMAND\",\"observedAt\":\"2026-12-05T00:00:00Z\"}");
+		addOk(id, "{\"signalType\":\"INTERNAL_DEMAND\",\"observedAt\":\"2026-12-18T00:00:00Z\"}");
 		detail(id).andExpect(jsonPath("$.qualifiedSignalTypes[0]").value("INTERNAL_DEMAND"))
 				.andExpect(jsonPath("$.promotable").value(false));
-		addOk(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\"a\",\"observedAt\":\"2026-12-05T00:00:00Z\"}");
-		addOk(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\"b\",\"observedAt\":\"2026-12-05T00:00:00Z\"}");
+		addOk(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\"a\",\"observedAt\":\"2026-12-18T00:00:00Z\"}");
+		addOk(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\"b\",\"observedAt\":\"2026-12-18T00:00:00Z\"}");
 		detail(id).andExpect(jsonPath("$.qualifiedSignalTypes.length()").value(2))
 				.andExpect(jsonPath("$.qualifiedSignalTypes[0]").value("SUPPLY"))
 				.andExpect(jsonPath("$.qualifiedSignalTypes[1]").value("INTERNAL_DEMAND"))

@@ -84,7 +84,7 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.statusReason").value("방송에 나왔어요"))
 				.andExpect(jsonPath("$.evidence.search").value((Object) null))
 				.andExpect(jsonPath("$.evidence.newLaunchStoreCount").value(0))
-				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(60));
+				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(15));
 	}
 
 	@Test
@@ -116,15 +116,15 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 		UUID first = store("개인1", "INDEPENDENT");
 		supply(id, "store:" + first, 1);
 		supply(id, "store:" + first, 2);
-		supply(id, "store:" + store("개인2", "INDEPENDENT"), 59);
+		supply(id, "store:" + store("개인2", "INDEPENDENT"), 14);
 		supply(id, "store:" + store("체인", "CHAIN"), 1);
 		supply(id, "cafe.manual", 1);
 		supply(id, "store:not-a-uuid", 1);
-		supply(id, "store:" + store("개인3", "INDEPENDENT"), 61);
+		supply(id, "store:" + store("개인3", "INDEPENDENT"), 16);
 
 		detail()
 				.andExpect(jsonPath("$.evidence.newLaunchStoreCount").value(2))
-				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(60));
+				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(15));
 	}
 
 	void snapshot(int menuId, LocalDate endDate, Double riseRatio) {
