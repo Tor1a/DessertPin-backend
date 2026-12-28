@@ -1,5 +1,6 @@
 package com.dessertpin.menu;
 
+import com.dessertpin.menu.dto.PublicMenuDetailResponse;
 import com.dessertpin.menu.dto.PublicMenuResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicMenuController {
 
 	private final MenuService service;
+	private final MenuEvidenceService evidenceService;
 
 	@GetMapping
 	List<PublicMenuResponse> list(@RequestParam(required = false) String status) {
@@ -35,8 +37,9 @@ public class PublicMenuController {
 	}
 
 	@GetMapping("/{slug}")
-	PublicMenuResponse get(@PathVariable String slug) {
-		return service.findPublicBySlug(slug).map(PublicMenuResponse::from)
-				.orElseThrow(() -> new MenuNotFoundException(slug));
+	PublicMenuDetailResponse get(@PathVariable String slug) {
+		Menu menu = service.findPublicBySlug(slug).orElseThrow(() -> new MenuNotFoundException(slug));
+		return PublicMenuDetailResponse.of(menu, service.currentPhoto(menu).orElse(null),
+				service.currentStatusReason(menu).orElse(null), evidenceService.evidence(menu));
 	}
 }

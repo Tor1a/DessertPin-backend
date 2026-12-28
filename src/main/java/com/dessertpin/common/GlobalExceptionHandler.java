@@ -8,6 +8,7 @@ import com.dessertpin.area.UnknownAreaException;
 import com.dessertpin.discovery.DiscoveryAlreadyDecidedException;
 import com.dessertpin.discovery.DiscoveryAlreadyRunningException;
 import com.dessertpin.discovery.DiscoveryNotFoundException;
+import com.dessertpin.menu.CandidateStatusReasonException;
 import com.dessertpin.menu.DuplicateMenuException;
 import com.dessertpin.menu.DuplicateTermException;
 import com.dessertpin.menu.InvalidTermException;
@@ -17,6 +18,7 @@ import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
+import com.dessertpin.menu.photo.InvalidPhotoException;
 import com.dessertpin.signal.DuplicateSignalException;
 import com.dessertpin.signal.InsufficientSignalsException;
 import com.dessertpin.signal.InvalidSignalException;
@@ -41,6 +43,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @Slf4j
 @RestControllerAdvice
@@ -65,6 +68,22 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InvalidStatusFilterException.class)
 	ResponseEntity<ApiError> invalidStatusFilter(InvalidStatusFilterException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(CandidateStatusReasonException.class)
+	ResponseEntity<ApiError> candidateStatusReason(CandidateStatusReasonException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(InvalidPhotoException.class)
+	ResponseEntity<ApiError> invalidPhoto(InvalidPhotoException e) {
+		return ResponseEntity.badRequest().body(new ApiError("INVALID_PHOTO", e.getMessage()));
+	}
+
+	/** 서블릿 컨테이너의 multipart 제한. 컨트롤러에 닿기 전에 난다. */
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	ResponseEntity<ApiError> uploadTooLarge(MaxUploadSizeExceededException e) {
+		return invalidPhoto(new InvalidPhotoException(InvalidPhotoException.TOO_LARGE));
 	}
 
 	@ExceptionHandler(MenuNotFoundException.class)

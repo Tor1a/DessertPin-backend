@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 /** 실제 로그인 흐름(CSRF 발급 → 로그인 → 새 CSRF 발급)을 거친 관리자 세션. */
 public final class AdminLogin {
@@ -39,6 +40,11 @@ public final class AdminLogin {
 	/** 세션과 CSRF 쿠키/헤더를 실은 요청. */
 	public MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder b) {
 		return b.session(session).cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue());
+	}
+
+	public MockMultipartHttpServletRequestBuilder auth(MockMultipartHttpServletRequestBuilder b) {
+		b.session(session).cookie(csrf).header("X-XSRF-TOKEN", csrf.getValue());
+		return b;
 	}
 
 	public MockHttpSession session() {

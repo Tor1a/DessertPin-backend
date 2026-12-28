@@ -1,0 +1,186 @@
+package com.dessertpin.menu;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.dessertpin.support.DbCleaner;
+import com.dessertpin.support.IntegrationTest;
+import com.dessertpin.support.MutableClock;
+import com.dessertpin.support.PublicFixtures;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+class PublicMenuDetailApiTest extends IntegrationTest {
+
+	/** 서울에서는 2026-12-28 00:30, UTC로는 아직 27일이다. */
+	static final Instant NOW = Instant.parse("2026-12-27T15:30:00Z");
+	static final LocalDate TODAY = LocalDate.parse("2026-12-28");
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	@Autowired
+	MutableClock clock;
+
+	@BeforeEach
+	void 준비() {
+		DbCleaner.clean(jdbc);
+		clock.set(NOW);
+	}
+
+	@AfterEach
+	void 시계_복원() {
+		clock.reset();
+	}
+
+	int menu(String status) {
+		return PublicFixtures.menu(jdbc, "dujjonku", "두쫀쿠", status);
+	}
+
+	ResultActions detail() throws Exception {
+		return mvc.perform(get("/api/public/menus/dujjonku")).andExpect(status().isOk());
+	}
+
+	@Test
+	void 소개와_사진과_단계를_싣는다() throws Exception {
+		int id = menu("TRENDING");
+		jdbc.update("update menus set description = '쫀득한 쿠키', ingredients = array['피스타치오','카다이프'],"
+				+ " textures = array['쫀득','바삭'], status_changed_at = '2026-12-03T01:00:00Z' where id = ?", id);
+		jdbc.update("insert into menu_photos(menu_id, content_type, bytes, sha256, credit, rights_confirmed_at,"
+				+ " uploaded_at) values (?, 'image/png', ?, ?, '@store', now(), now())",
+				id, new byte[] {1}, "abcdef012345" + "0".repeat(52));
+		jdbc.update("insert into menu_status_changes(menu_id, from_status, to_status, public_reason, changed_at)"
+				+ " values (?, 'CANDIDATE', 'TRENDING', '방송에 나왔어요', '2026-12-03T01:00:00Z')", id);
+
+		detail()
+				.andExpect(jsonPath("$.slug").value("dujjonku"))
+				.andExpect(jsonPath("$.name").value("두쫀쿠"))
+				.andExpect(jsonPath("$.status").value("TRENDING"))
+				.andExpect(jsonPath("$.trendingAt").isString())
+				.andExpect(jsonPath("$.description").value("쫀득한 쿠키"))
+				.andExpect(jsonPath("$.ingredients[0]").value("피스타치오"))
+				.andExpect(jsonPath("$.ingredients[1]").value("카다이프"))
+				.andExpect(jsonPath("$.textures[1]").value("바삭"))
+				.andExpect(jsonPath("$.photo.url").value("/api/public/menus/dujjonku/photo?v=abcdef012345"))
+				.andExpect(jsonPath("$.photo.credit").value("@store"))
+				.andExpect(jsonPath("$.statusSince").value("2026-12-03T01:00:00Z"))
+				.andExpect(jsonPath("$.statusReason").value("방송에 나왔어요"))
+				.andExpect(jsonPath("$.evidence.search").value((Object) null))
+				.andExpect(jsonPath("$.evidence.newLaunchStoreCount").value(0))
+				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(60));
+	}
+
+	@Test
+	void 사진이_없으면_photo는_null() throws Exception {
+		menu("TRENDING");
+		detail()
+				.andExpect(jsonPath("$.photo").value((Object) null))
+				.andExpect(jsonPath("$.description").value((Object) null))
+				.andExpect(jsonPath("$.statusReason").value((Object) null))
+				.andExpect(jsonPath("$.ingredients").isEmpty())
+				.andExpect(jsonPath("$.textures").isEmpty());
+	}
+
+	UUID store(String name, String type) {
+		UUID id = PublicFixtures.publicStore(jdbc, name, 37.5, 127.0);
+		jdbc.update("update stores set store_type = ? where id = ?", type, id);
+		return id;
+	}
+
+	void supply(int menuId, String sourceKey, int daysAgo) {
+		jdbc.update("insert into menu_signals(menu_id, signal_type, source_key, observed_at)"
+				+ " values (?, 'SUPPLY', ?, ?)", menuId, sourceKey,
+				Timestamp.from(NOW.minus(Duration.ofDays(daysAgo))));
+	}
+
+	@Test
+	void 신규_출시_매장은_개인_매장_store_신호만_센다() throws Exception {
+		int id = menu("TRENDING");
+		UUID first = store("개인1", "INDEPENDENT");
+		supply(id, "store:" + first, 1);
+		supply(id, "store:" + first, 2);
+		supply(id, "store:" + store("개인2", "INDEPENDENT"), 59);
+		supply(id, "store:" + store("체인", "CHAIN"), 1);
+		supply(id, "cafe.manual", 1);
+		supply(id, "store:not-a-uuid", 1);
+		supply(id, "store:" + store("개인3", "INDEPENDENT"), 61);
+
+		detail()
+				.andExpect(jsonPath("$.evidence.newLaunchStoreCount").value(2))
+				.andExpect(jsonPath("$.evidence.newLaunchWindowDays").value(60));
+	}
+
+	void snapshot(int menuId, LocalDate endDate, Double riseRatio) {
+		jdbc.update("delete from menu_trend_snapshots");
+		jdbc.update("insert into menu_trend_snapshots(menu_id, source, fetched_at, end_date, recent_avg,"
+				+ " baseline_avg, rise_ratio, is_rising, weekly_averages, keywords)"
+				+ " values (?, 'naver-datalab', now(), ?, 42.1, 13.0, ?, true, array[1.0]::double precision[],"
+				+ " array['두쫀쿠'])", menuId, endDate, riseRatio);
+	}
+
+	@Test
+	void 검색_근거는_14일_이내_스냅샷만() throws Exception {
+		int id = menu("TRENDING");
+		LocalDate end = TODAY.minusDays(14);
+		snapshot(id, end, 3.24);
+		detail()
+				.andExpect(jsonPath("$.evidence.search.recentAvg").value(42.1))
+				.andExpect(jsonPath("$.evidence.search.baselineAvg").value(13.0))
+				.andExpect(jsonPath("$.evidence.search.riseRatio").value(3.24))
+				.andExpect(jsonPath("$.evidence.search.recentFrom").value(end.minusDays(6).toString()))
+				.andExpect(jsonPath("$.evidence.search.recentTo").value(end.toString()))
+				.andExpect(jsonPath("$.evidence.search.source").value("네이버 검색"));
+
+		snapshot(id, end, null);
+		detail()
+				.andExpect(jsonPath("$.evidence.search.recentAvg").value(42.1))
+				.andExpect(jsonPath("$.evidence.search.riseRatio").value((Object) null));
+
+		snapshot(id, TODAY.minusDays(15), 3.24);
+		detail().andExpect(jsonPath("$.evidence.search").value((Object) null));
+	}
+
+	@Test
+	void 보관_메뉴는_근거가_null() throws Exception {
+		int id = menu("ARCHIVED");
+		jdbc.update("update menus set description = '추억의 맛' where id = ?", id);
+		snapshot(id, TODAY.minusDays(1), 3.0);
+		supply(id, "store:" + store("개인1", "INDEPENDENT"), 1);
+
+		detail()
+				.andExpect(jsonPath("$.evidence").value((Object) null))
+				.andExpect(jsonPath("$.status").value("ARCHIVED"))
+				.andExpect(jsonPath("$.description").value("추억의 맛"))
+				.andExpect(jsonPath("$.statusSince").isString());
+	}
+
+	@Test
+	void 후보_메뉴는_404() throws Exception {
+		menu("CANDIDATE");
+		mvc.perform(get("/api/public/menus/dujjonku")).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void 목록_API는_예전_모양_그대로() throws Exception {
+		menu("TRENDING");
+		mvc.perform(get("/api/public/menus")).andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].slug").value("dujjonku"))
+				.andExpect(jsonPath("$[0].evidence").doesNotExist())
+				.andExpect(jsonPath("$[0].description").doesNotExist())
+				.andExpect(jsonPath("$[0].length()").value(4));
+	}
+}

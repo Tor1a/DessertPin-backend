@@ -9,9 +9,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "menus")
@@ -51,6 +56,16 @@ public class Menu {
 	@Column(name = "status_changed_at", nullable = false)
 	private Instant statusChangedAt;
 
+	private String description;
+
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(nullable = false, columnDefinition = "text[]")
+	private List<String> ingredients = new ArrayList<>();
+
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(nullable = false, columnDefinition = "text[]")
+	private List<String> textures = new ArrayList<>();
+
 	public static Menu create(String name, String slug, Instant now) {
 		Menu menu = new Menu();
 		menu.name = name;
@@ -77,6 +92,25 @@ public class Menu {
 
 	public void changeFirstSignalAt(Instant firstSignalAt) {
 		this.firstSignalAt = firstSignalAt;
+	}
+
+	/** null인 인자는 그대로 두고, 빈 소개는 지운다. 바뀐 것이 있으면 true. */
+	public boolean changeIntro(String description, List<String> ingredients, List<String> textures) {
+		boolean changed = false;
+		if (description != null) {
+			String next = description.isEmpty() ? null : description;
+			changed = !Objects.equals(this.description, next);
+			this.description = next;
+		}
+		if (ingredients != null && !ingredients.equals(this.ingredients)) {
+			this.ingredients = new ArrayList<>(ingredients);
+			changed = true;
+		}
+		if (textures != null && !textures.equals(this.textures)) {
+			this.textures = new ArrayList<>(textures);
+			changed = true;
+		}
+		return changed;
 	}
 
 	public void rename(String name) {

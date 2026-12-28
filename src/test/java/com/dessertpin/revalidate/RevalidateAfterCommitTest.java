@@ -43,7 +43,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 	void 상태_변경이_커밋되면_홈과_메뉴_경로를_한_번_보낸다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
 		Signals.qualify(jdbc, m.getId());
-		service.changeStatus(m.getId(), MenuStatus.TRENDING);
+		service.changeStatus(m.getId(), MenuStatus.TRENDING, null);
 		assertThat(revalidator.calls()).containsExactly(List.of("/", "/menus/dujjonku"));
 	}
 
@@ -56,7 +56,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 	@Test
 	void 전이가_거부되면_보내지_않는다() {
 		Menu m = service.create("두쫀쿠", "dujjonku");
-		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.ARCHIVED))
+		assertThatThrownBy(() -> service.changeStatus(m.getId(), MenuStatus.ARCHIVED, null))
 			.isInstanceOf(InvalidStatusTransitionException.class);
 		assertThat(revalidator.calls()).isEmpty();
 	}
@@ -66,7 +66,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 		Menu m = service.create("두쫀쿠", "dujjonku");
 		Signals.qualify(jdbc, m.getId());
 		new TransactionTemplate(txManager).executeWithoutResult(status -> {
-			service.changeStatus(m.getId(), MenuStatus.TRENDING);
+			service.changeStatus(m.getId(), MenuStatus.TRENDING, null);
 			status.setRollbackOnly();
 		});
 		assertThat(revalidator.calls()).isEmpty();
@@ -79,7 +79,7 @@ class RevalidateAfterCommitTest extends IntegrationTest {
 		Menu m = service.create("두쫀쿠", "dujjonku");
 		Signals.qualify(jdbc, m.getId());
 		revalidator.failOnCall(true);
-		service.changeStatus(m.getId(), MenuStatus.TRENDING);
+		service.changeStatus(m.getId(), MenuStatus.TRENDING, null);
 		assertThat(revalidator.calls()).hasSize(1);
 		assertThat(jdbc.queryForObject("select status from menus where id = ?", String.class, m.getId()))
 			.isEqualTo("TRENDING");
