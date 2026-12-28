@@ -7,6 +7,8 @@ import com.dessertpin.menu.dto.CreateMenuRequest;
 import com.dessertpin.menu.dto.StatusReasonRequest;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.signal.SignalProgress;
+import com.dessertpin.survey.CoverageService;
+import com.dessertpin.survey.dto.CoverageResponse;
 import com.dessertpin.trend.TrendService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -33,6 +35,7 @@ public class AdminMenuController {
 
 	private final MenuService service;
 	private final TrendService trendService;
+	private final CoverageService coverageService;
 
 	@GetMapping
 	ResponseEntity<List<AdminMenuResponse>> list() {
@@ -45,6 +48,11 @@ public class AdminMenuController {
 	@GetMapping("/{id}")
 	ResponseEntity<AdminMenuDetailResponse> detail(@PathVariable Integer id) {
 		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(service.detail(id).withTrend(trendService.latest(id).orElse(null)));
+	}
+
+	@GetMapping("/{id}/coverage")
+	ResponseEntity<CoverageResponse> coverage(@PathVariable Integer id) {
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, NO_STORE).body(coverageService.coverage(id));
 	}
 
 	@PostMapping
