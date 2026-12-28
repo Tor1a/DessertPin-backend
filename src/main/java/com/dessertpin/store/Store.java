@@ -21,11 +21,14 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+/** 바뀐 컬럼만 UPDATE한다. 동시에 저장해도 읽어 둔 옛 값으로 다른 컬럼(조사 시각 등)을 덮어쓰지 않는다. */
 @Entity
+@DynamicUpdate
 @Table(name = "stores")
 @EntityListeners(AuditingEntityListener.class)
 @Getter

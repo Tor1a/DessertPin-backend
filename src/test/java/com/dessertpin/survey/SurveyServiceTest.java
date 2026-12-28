@@ -9,6 +9,7 @@ import static com.dessertpin.survey.SurveyFixtures.visit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.dessertpin.store.StoreRepository;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
@@ -27,6 +28,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class SurveyServiceTest extends IntegrationTest {
 
@@ -43,6 +47,12 @@ class SurveyServiceTest extends IntegrationTest {
 
 	@Autowired
 	MutableClock clock;
+
+	@Autowired
+	StoreRepository stores;
+
+	@Autowired
+	PlatformTransactionManager transactionManager;
 
 	UUID store;
 	int menu;
@@ -677,6 +687,40 @@ class SurveyServiceTest extends IntegrationTest {
 
 		assertThat(outcome).isEqualTo(new SurveyOutcome(true, 0, 0, false));
 		assertThat(storeTime("last_checked_at")).isNull();
+		assertThat(storeTime("last_partial_checked_at")).isEqualTo(T0);
+	}
+
+	/** 매장을 먼저 읽어 둔 트랜잭션이, 그 사이 커밋된 다른 저장 뒤에 이어서 저장하는 상황을 만든다. */
+	void submitAfterConcurrentSave(List<CheckEntry> concurrent, List<CheckEntry> late) {
+		TransactionTemplate outer = new TransactionTemplate(transactionManager);
+		TransactionTemplate inner = new TransactionTemplate(transactionManager);
+		inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		outer.executeWithoutResult(status -> {
+			stores.findById(store).orElseThrow();
+			inner.executeWithoutResult(s -> service.submit(store, UUID.randomUUID(), concurrent));
+			service.submit(store, UUID.randomUUID(), late);
+		});
+	}
+
+	@Test
+	void partialSaveDoesNotUndoConcurrentFullSurvey() {
+		int second = menu(jdbc, "tanghulu", "STEADY");
+		jdbc.update("update stores set last_checked_at = ? where id = ?",
+				Timestamp.from(T0.minus(Duration.ofDays(10))), store);
+
+		submitAfterConcurrentSave(List.of(visit(menu), visit(second)), List.of(entry(menu, CheckResult.FOUND)));
+
+		assertThat(storeTime("last_checked_at")).isEqualTo(T0);
+		assertThat(storeTime("last_partial_checked_at")).isEqualTo(T0);
+	}
+
+	@Test
+	void fullSaveDoesNotUndoConcurrentPartialSurvey() {
+		int second = menu(jdbc, "tanghulu", "STEADY");
+
+		submitAfterConcurrentSave(List.of(visit(menu)), List.of(visit(menu), visit(second)));
+
+		assertThat(storeTime("last_checked_at")).isEqualTo(T0);
 		assertThat(storeTime("last_partial_checked_at")).isEqualTo(T0);
 	}
 }
