@@ -41,7 +41,7 @@ public class StoreService {
 	public Store create(CreateStoreRequest request) {
 		Set<Area> areas = resolveAreas(request.areaIds());
 		return repository.save(Store.create(request.name(), request.address(), request.lat(), request.lng(),
-				request.instagramHandle(), areas));
+				request.instagramHandle(), request.orderUrl(), areas));
 	}
 
 	@Transactional
@@ -64,6 +64,9 @@ public class StoreService {
 		}
 		if (patch.instagramHandle() != null) {
 			store.changeInstagramHandle(emptyToNull(patch.instagramHandle()));
+		}
+		if (patch.orderUrl() != null) {
+			store.changeOrderUrl(emptyToNull(patch.orderUrl()));
 		}
 		if (patch.storeType() != null) {
 			store.changeStoreType(patch.storeType());
@@ -88,7 +91,7 @@ public class StoreService {
 		return store;
 	}
 
-	/** 공개 화면에 나오는 값(이름, 주소, 좌표, 인스타, 상권)을 실제로 다른 값으로 바꾸는지. */
+	/** 공개 화면에 나오는 값(이름, 주소, 좌표, 인스타, 예약·주문 링크, 상권)을 실제로 다른 값으로 바꾸는지. */
 	private static boolean displayChanged(Store store, UpdateStoreRequest patch) {
 		return (patch.name() != null && !patch.name().equals(store.getName()))
 				|| (patch.address() != null && !patch.address().equals(store.getAddress()))
@@ -96,6 +99,8 @@ public class StoreService {
 				|| (patch.lng() != null && patch.lng() != store.getLng())
 				|| (patch.instagramHandle() != null
 						&& !Objects.equals(emptyToNull(patch.instagramHandle()), store.getInstagramHandle()))
+				|| (patch.orderUrl() != null
+						&& !Objects.equals(emptyToNull(patch.orderUrl()), store.getOrderUrl()))
 				|| (patch.areaIds() != null && !new HashSet<>(patch.areaIds()).equals(areaIds(store)));
 	}
 

@@ -35,7 +35,7 @@ public class PlaceQueryRepository {
 
 	List<OfferingRow> findPublicOfferings(int menuId) {
 		return jdbc.query("""
-				select v.store_id, s.name, s.address, s.lat, s.lng, s.instagram_handle,
+				select v.store_id, s.name, s.address, s.lat, s.lng, s.instagram_handle, s.order_url,
 				       sm.display_name, sm.price, v.purchase_mode, v.sale_note, v.source_url,
 				       v.first_seen_on, v.last_verified_at, v.published_at
 				from public_store_menus v
@@ -44,6 +44,7 @@ public class PlaceQueryRepository {
 				where v.menu_id = ?
 				""", (rs, i) -> new OfferingRow(rs.getObject("store_id", UUID.class), rs.getString("name"),
 				rs.getString("address"), rs.getDouble("lat"), rs.getDouble("lng"), rs.getString("instagram_handle"),
+				rs.getString("order_url"),
 				rs.getString("display_name"), rs.getObject("price", Integer.class),
 				PurchaseMode.valueOf(rs.getString("purchase_mode")), rs.getString("sale_note"),
 				rs.getString("source_url"), rs.getObject("first_seen_on", LocalDate.class),

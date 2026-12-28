@@ -51,6 +51,9 @@ public class Store {
 	@Column(name = "instagram_handle")
 	private String instagramHandle;
 
+	@Column(name = "order_url")
+	private String orderUrl;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private StoreStatus status = StoreStatus.ACTIVE;
@@ -86,13 +89,14 @@ public class Store {
 	private Set<Area> areas = new HashSet<>();
 
 	public static Store create(String name, String address, double lat, double lng, String instagramHandle,
-			Set<Area> areas) {
+			String orderUrl, Set<Area> areas) {
 		Store store = new Store();
 		store.name = name;
 		store.address = address;
 		store.lat = lat;
 		store.lng = lng;
 		store.instagramHandle = instagramHandle;
+		store.orderUrl = orderUrl;
 		store.areas = new HashSet<>(areas);
 		return store;
 	}
@@ -112,6 +116,10 @@ public class Store {
 
 	public void changeInstagramHandle(String instagramHandle) {
 		this.instagramHandle = instagramHandle;
+	}
+
+	public void changeOrderUrl(String orderUrl) {
+		this.orderUrl = orderUrl;
 	}
 
 	public void changeStoreType(StoreType storeType) {

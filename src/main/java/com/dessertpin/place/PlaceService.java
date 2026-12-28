@@ -110,7 +110,7 @@ public class PlaceService {
 				.map(r -> new Offering(r.displayName(), r.price(), r.purchaseMode(), r.saleNote(), r.sourceUrl()))
 				.toList();
 		return new PublicStore(store.storeId(), store.storeName(), store.address(), store.lat(), store.lng(),
-				store.instagramHandle(), areas.getOrDefault(store.storeId(), List.of()),
+				store.instagramHandle(), store.orderUrl(), areas.getOrDefault(store.storeId(), List.of()),
 				latest(rows, OfferingRow::lastVerifiedAt),
 				rows.stream().map(OfferingRow::firstSeenOn).filter(Objects::nonNull)
 						.min(Comparator.<LocalDate>naturalOrder()).orElse(null),
