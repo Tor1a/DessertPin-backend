@@ -22,6 +22,7 @@ import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.photo.InvalidPhotoException;
+import com.dessertpin.search.decision.SearchDecisionException;
 import com.dessertpin.signal.DuplicateSignalException;
 import com.dessertpin.signal.InsufficientSignalsException;
 import com.dessertpin.signal.InvalidSignalException;
@@ -256,6 +257,11 @@ public class GlobalExceptionHandler {
 	ResponseEntity<ApiError> discoveryAlreadyRunning(DiscoveryAlreadyRunningException e) {
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiError("DISCOVERY_ALREADY_RUNNING", e.getMessage()));
+	}
+
+	@ExceptionHandler(SearchDecisionException.class)
+	ResponseEntity<ApiError> searchDecision(SearchDecisionException e) {
+		return ResponseEntity.status(e.getStatus()).body(new ApiError(e.getCode(), e.getMessage()));
 	}
 
 	@ExceptionHandler(TrendSourceException.class)

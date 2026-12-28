@@ -22,7 +22,7 @@ public class SearchService {
 
 	private static final int MIN_LENGTH = 2;
 	private static final int MAX_LENGTH = 30;
-	private static final Duration UNMATCHED_WINDOW = Duration.ofDays(30);
+	public static final Duration UNMATCHED_WINDOW = Duration.ofDays(30);
 	private static final int MAX_CANDIDATES = 5;
 
 	private final SearchQueryRepository queries;

@@ -13,4 +13,9 @@ public interface DiscoveryTermRepository extends JpaRepository<DiscoveryTerm, Lo
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select t from DiscoveryTerm t where t.id = :id")
 	Optional<DiscoveryTerm> findByIdForUpdate(@Param("id") Long id);
+
+	/** 검색어 처리에서 같은 글자의 단어를 함께 결정할 때 쓴다. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select t from DiscoveryTerm t where t.term = :term")
+	Optional<DiscoveryTerm> findByTermForUpdate(@Param("term") String term);
 }
