@@ -134,8 +134,8 @@ class MenuSignalApiTest extends IntegrationTest {
 		addSignal(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\" Cafe.A \",\"observedAt\":\"2026-12-10T00:00:00Z\"}")
 				.andExpect(status().isCreated()).andExpect(jsonPath("$.sourceKey").value("cafe.a"));
 		assertThat(jdbc.queryForObject("select source_key from menu_signals", String.class)).isEqualTo("cafe.a");
-		// 다시 다른 표기로 넣어도 같은 출처 하나로만 센다
-		addOk(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\"CAFE.a\",\"observedAt\":\"2026-12-11T00:00:00Z\"}");
+		// 다시 다른 표기로 넣으면 같은 근거라 저장하지 않는다
+		assertDuplicate(addSignal(id, signal("SUPPLY", "CAFE.a", null, "2026-12-11T00:00:00Z")));
 		detail(id).andExpect(jsonPath("$.qualifiedSignalTypes.length()").value(0));
 	}
 
@@ -254,5 +254,87 @@ class MenuSignalApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.qualifiedSignalTypes[0]").value("SUPPLY"))
 				.andExpect(jsonPath("$.qualifiedSignalTypes[1]").value("INTERNAL_DEMAND"))
 				.andExpect(jsonPath("$.promotable").value(true));
+	}
+
+	static String signal(String type, String sourceKey, String evidenceUrl, String observedAt) {
+		return "{\"signalType\":\"" + type + "\""
+				+ (sourceKey == null ? "" : ",\"sourceKey\":\"" + sourceKey + "\"")
+				+ (evidenceUrl == null ? "" : ",\"evidenceUrl\":\"" + evidenceUrl + "\"")
+				+ ",\"observedAt\":\"" + observedAt + "\"}";
+	}
+
+	void assertDuplicate(ResultActions result) throws Exception {
+		result.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_SIGNAL"));
+	}
+
+	int signalCount() {
+		return jdbc.queryForObject("select count(*) from menu_signals", Integer.class);
+	}
+
+	@Test
+	void 같은_출처를_다시_저장하면_409이고_겹친_신호를_알려준다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		// 2026-12-09T15:00Z는 한국 날짜로 12-10이다.
+		long first = addOk(id, signal("SUPPLY", "store:a", null, "2026-12-09T15:00:00Z"));
+		ResultActions again = addSignal(id, signal("SUPPLY", " Store:A ", null, "2026-12-11T00:00:00Z"));
+		assertDuplicate(again);
+		again.andExpect(jsonPath("$.message")
+				.value("이미 같은 근거가 기록되어 있습니다(신호 #" + first + ", 공급, 2026-12-10)"));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 같은_게시물의_다른_표기는_409() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("SUPPLY", "cafe_a", "https://www.instagram.com/p/AbC123/?igsh=xyz", "2026-12-10T00:00:00Z"));
+		assertDuplicate(addSignal(id,
+				signal("SUPPLY", "@cafe_b", "https://instagram.com/reel/AbC123", "2026-12-11T00:00:00Z")));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 종류가_달라도_같은_출처는_409() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("OBSERVATION", "cafe_a", null, "2026-12-10T00:00:00Z"));
+		assertDuplicate(addSignal(id, signal("SUPPLY", "cafe_a", null, "2026-12-11T00:00:00Z")));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 수요_신호는_같은_날짜와_출처면_409이고_날짜가_다르면_저장한다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("EXTERNAL_DEMAND", "google", null, "2026-12-10T00:00:00Z"));
+		assertDuplicate(addSignal(id, signal("EXTERNAL_DEMAND", "google", null, "2026-12-10T01:00:00Z")));
+		addOk(id, signal("EXTERNAL_DEMAND", "google", null, "2026-12-11T00:00:00Z"));
+		assertThat(signalCount()).isEqualTo(2);
+	}
+
+	@Test
+	void 만료된_신호와_같은_근거도_409() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("SUPPLY", "store:a", null, "2026-10-21T00:00:00Z")); // 61일 전
+		assertDuplicate(addSignal(id, signal("SUPPLY", "store:a", null, "2026-12-20T00:00:00Z")));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 겹치는_신호를_지우면_같은_근거를_다시_저장할_수_있다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		String body = signal("SUPPLY", "store:a", null, "2026-12-10T00:00:00Z");
+		long first = addOk(id, body);
+		mvc.perform(admin.auth(delete("/api/admin/menus/" + id + "/signals/" + first)))
+				.andExpect(status().isNoContent());
+		addOk(id, body);
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 다른_메뉴에는_같은_근거를_저장할_수_있다() throws Exception {
+		int a = menu("가", "a");
+		int b = menu("나", "b");
+		String body = signal("SUPPLY", "store:a", null, "2026-12-10T00:00:00Z");
+		addOk(a, body);
+		addOk(b, body);
+		assertThat(signalCount()).isEqualTo(2);
 	}
 }

@@ -107,11 +107,11 @@ public class TrendService {
 		boolean recorded = false;
 		Instant observedAt = e.recentStart().atStartOfDay(SEOUL).toInstant();
 		if (e.rising() && !recentlyRecorded(snapshot, observedAt)) {
-			signalService.add(menuId, new CreateSignalRequest(SignalType.EXTERNAL_DEMAND, key, EVIDENCE_URL,
-					note(e), observedAt));
+			// 같은 기간 신호가 이미 있어도 기록 시각은 남겨 28일 간격을 이어 간다.
+			recorded = signalService.addIfAbsent(menuId, new CreateSignalRequest(SignalType.EXTERNAL_DEMAND, key,
+					EVIDENCE_URL, note(e), observedAt)).isPresent();
 			snapshot.markSignalRecorded(observedAt);
 			snapshots.saveAndFlush(snapshot);
-			recorded = true;
 		}
 		return TrendResponse.from(snapshot, recorded);
 	}

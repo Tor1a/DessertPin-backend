@@ -353,6 +353,22 @@ class TrendServiceTest extends IntegrationTest {
 	}
 
 	@Test
+	void 같은_기간_신호가_이미_있으면_기록하지_않고_기록_시각만_다시_채운다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY, 10, 40));
+		service.refresh(id);
+		String lastSql = "select last_signal_observed_at::text from menu_trend_snapshots where menu_id = ?";
+		String last = jdbc.queryForObject(lastSql, String.class, id);
+		jdbc.update("update menu_trend_snapshots set last_signal_observed_at = null where menu_id = ?", id);
+
+		TrendResponse response = service.refresh(id);
+
+		assertThat(response.signalRecorded()).isFalse();
+		assertThat(signalCount(id)).isEqualTo(1);
+		assertThat(jdbc.queryForObject(lastSql, String.class, id)).isEqualTo(last);
+	}
+
+	@Test
 	void 출처가_실패하면_아무것도_저장하지_않는다() {
 		int id = menu("두쫀쿠", "dujjonku");
 		stub.willFail(Reason.RATE_LIMITED);

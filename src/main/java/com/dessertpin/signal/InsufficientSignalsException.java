@@ -10,7 +10,7 @@ public class InsufficientSignalsException extends RuntimeException {
 				+ (qualified.isEmpty() ? "없음" : qualified.stream().map(InsufficientSignalsException::label).collect(Collectors.joining(", "))));
 	}
 
-	private static String label(SignalType type) {
+	static String label(SignalType type) {
 		return switch (type) {
 			case SUPPLY -> "공급";
 			case OBSERVATION -> "직접 관찰";
