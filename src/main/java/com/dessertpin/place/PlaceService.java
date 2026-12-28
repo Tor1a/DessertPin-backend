@@ -51,6 +51,10 @@ public class PlaceService {
 				repository.findTrendingMenus());
 	}
 
+	public List<AreaRef> areas() {
+		return repository.findAreas();
+	}
+
 	public MenuPlacesResponse menuPlaces(String menuSlug) {
 		Menu menu = menus.findPublicBySlug(menuSlug).orElseThrow(() -> new MenuNotFoundException(menuSlug));
 		List<OfferingRow> rows = repository.findPublicOfferings(menu.getId());
