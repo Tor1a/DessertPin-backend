@@ -10,6 +10,8 @@ import com.dessertpin.menu.MenuTerm;
 import com.dessertpin.menu.MenuTermRepository;
 import com.dessertpin.menu.TermRelation;
 import com.dessertpin.signal.MenuSignalService;
+import com.dessertpin.signal.SignalStanding;
+import com.dessertpin.signal.dto.SignalResponse;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
@@ -133,7 +135,7 @@ class TrendServiceTest extends IntegrationTest {
 		assertThat(signal.get("source_key")).isEqualTo("naver-datalab");
 		assertThat(signal.get("evidence_url")).isEqualTo("https://datalab.naver.com/keyword/trendSearch.naver");
 		assertThat(jdbc.queryForObject("select observed_at from menu_signals where menu_id = ?",
-				java.sql.Timestamp.class, id).toInstant()).isEqualTo(Instant.parse("2026-12-13T15:00:00Z"));
+				java.sql.Timestamp.class, id).toInstant()).isEqualTo(Instant.parse("2026-12-19T15:00:00Z"));
 		assertThat(signal.get("note")).isEqualTo(
 				"네이버 검색어 트렌드 2026-12-14~2026-12-20: 최근 1주 평균 40.0, 직전 4주 평균 10.0 (4.0배)");
 		assertThat(jdbc.queryForObject("select first_signal_at is not null from menus where id = ?", Boolean.class,
@@ -282,7 +284,7 @@ class TrendServiceTest extends IntegrationTest {
 		assertThat(response.rising()).isTrue();
 		assertThat(response.riseRatio()).isGreaterThanOrEqualTo(2.0);
 		assertThat(jdbc.queryForObject("select observed_at from menu_signals where menu_id = ?",
-				java.sql.Timestamp.class, id).toInstant()).isEqualTo(Instant.parse("2026-12-12T15:00:00Z"));
+				java.sql.Timestamp.class, id).toInstant()).isEqualTo(Instant.parse("2026-12-18T15:00:00Z"));
 	}
 
 	@Test
@@ -350,6 +352,44 @@ class TrendServiceTest extends IntegrationTest {
 
 		assertThat(response.signalRecorded()).isTrue();
 		assertThat(signalCount(id)).isEqualTo(2);
+	}
+
+	@Test
+	void 같은_기간_신호가_이미_있으면_기록하지_않고_기록_시각만_다시_채운다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY, 10, 40));
+		service.refresh(id);
+		String lastSql = "select last_signal_observed_at::text from menu_trend_snapshots where menu_id = ?";
+		String last = jdbc.queryForObject(lastSql, String.class, id);
+		jdbc.update("update menu_trend_snapshots set last_signal_observed_at = null where menu_id = ?", id);
+
+		TrendResponse response = service.refresh(id);
+
+		assertThat(response.signalRecorded()).isFalse();
+		assertThat(signalCount(id)).isEqualTo(1);
+		assertThat(jdbc.queryForObject(lastSql, String.class, id)).isEqualTo(last);
+	}
+
+	@Test
+	void 급상승_신호는_판정일부터_30일_동안_인정한다() {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willReturn(series(YESTERDAY, 10, 40));
+		service.refresh(id);
+
+		Instant judgedDay = Instant.parse("2026-12-19T15:00:00Z"); // 끝날 12-20 한국 자정
+		SignalResponse signal = onlySignal(id);
+		assertThat(signal.standing()).isEqualTo(SignalStanding.COUNTED);
+		assertThat(signal.expiresAt()).isEqualTo(judgedDay.plus(Duration.ofDays(30)));
+		clock.set(judgedDay.plus(Duration.ofDays(29)));
+		assertThat(onlySignal(id).standing()).isEqualTo(SignalStanding.COUNTED);
+		clock.set(judgedDay.plus(Duration.ofDays(30)));
+		assertThat(onlySignal(id).standing()).isEqualTo(SignalStanding.EXPIRED);
+	}
+
+	SignalResponse onlySignal(int menuId) {
+		List<SignalResponse> signals = menuService.detail(menuId).signals();
+		assertThat(signals).hasSize(1);
+		return signals.get(0);
 	}
 
 	@Test

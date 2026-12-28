@@ -83,12 +83,12 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/admin/login`, `POST /api/admin/logout` | 관리자 로그인, 로그아웃 |
 | `GET /api/admin/me` | 로그인 상태 확인 |
 | `GET /api/admin/menus`, `POST /api/admin/menus` | 메뉴 목록, 등록 |
-| `GET /api/admin/menus/{id}` | 메뉴 상세: 메뉴, 표기·관련 브랜드, 신호 |
+| `GET /api/admin/menus/{id}` | 메뉴 상세: 메뉴, 표기·관련 브랜드, 신호. 신호마다 판정(인정·만료·중복)과 만료 시각 |
 | `PATCH /api/admin/menus/{id}` | 메뉴 이름·slug 수정(공개 중이면 이전·새 주소 재생성 요청) |
-| `PATCH /api/admin/menus/{id}/status` | 메뉴 상태 변경. 후보 → 유행은 서로 독립된 신호 2종 이상이어야 하며, 모자라면 409 `INSUFFICIENT_SIGNALS` |
+| `PATCH /api/admin/menus/{id}/status` | 메뉴 상태 변경. 후보 → 유행은 서로 독립된 신호 2종 이상이어야 하며, 모자라면 409 `INSUFFICIENT_SIGNALS`. 만료(공급 60일, 그 밖 30일)·중복 신호는 세지 않는다 |
 | `GET /api/admin/menus/{id}/terms`, `POST /api/admin/menus/{id}/terms` | 메뉴의 표기 변형·관련 브랜드 목록, 등록 |
 | `DELETE /api/admin/menus/{id}/terms/{termId}` | 표기 변형·관련 브랜드 삭제 |
-| `POST /api/admin/menus/{id}/signals`, `DELETE /api/admin/menus/{id}/signals/{signalId}` | 유행 판정 근거(신호) 기록, 삭제 |
+| `POST /api/admin/menus/{id}/signals`, `DELETE /api/admin/menus/{id}/signals/{signalId}` | 유행 판정 근거(신호) 기록, 삭제. 같은 근거(출처·게시물·같은 집계 날짜)는 409 `DUPLICATE_SIGNAL` |
 | `POST /api/admin/menus/{id}/trend/refresh` | 검색 추이를 지금 조회해 최신 결과를 저장하고 급상승이면 신호를 기록. 오류: 503 `TREND_SOURCE_UNAVAILABLE`(키 없음), 503 `TREND_RATE_LIMITED`(호출 한도 초과), 503 `TREND_SOURCE_AUTH_FAILED`(API 키가 올바르지 않음, 401/403), 502 `TREND_SOURCE_FAILED`(조회 실패), 404 메뉴 없음 |
 | `DELETE /api/admin/menus/{id}` | 후보 메뉴 삭제(조사 기록·판매 관계·신호·표기 포함). 그 밖의 상태는 409 `MENU_NOT_DELETABLE` |
 | `GET /api/admin/areas`, `POST /api/admin/areas` | 상권 목록, 등록. 예약어(admin, api, internal, menus, search, _next, explore)는 400 |
@@ -97,7 +97,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등). 조사 주기 말고 공개 화면에 영향을 주는 값이 실제로 바뀌면 재생성 요청 |
 | `DELETE /api/admin/stores/{id}` | 한 번도 공개하지 않은 매장만 삭제(조사 기록·판매 관계·상권 연결 포함). 공개했거나 공개한 적이 있으면 409 `STORE_NOT_DELETABLE` |
 | `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
-| `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지) |
+| `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지). 항목의 `newLaunch`는 그 매장에 판매 기록이 없는 메뉴를 처음 등재하는 `FOUND`에만 쓸 수 있고 그 밖에는 400. 응답의 `supplySignals`는 새로 남긴 공급 신호 수 |
 | `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |
 | `GET /api/admin/discoveries` | 새로 발견된 후보 목록(최근 7일 건수 내림차순)과 마지막 실행 기록, 실행 중 여부 |
 | `POST /api/admin/discoveries/run` | 후보 발견을 지금 실행(202). 이미 실행 중이면 409 `DISCOVERY_ALREADY_RUNNING` |
@@ -107,17 +107,26 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/searches/unmatched` | 최근 30일 결과 0건 검색어(최대 100개) |
 | `GET /api/public/menus[?status=]` | 공개 메뉴 목록 |
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
-| `GET /api/public/home` | 홈: 새로 뜨는 메뉴(30일, 최대 10개), 상권별 새로 들어온 메뉴 타임라인(30일, 상권마다 20줄), 추적 중인 메뉴 |
+| `GET /api/public/home` | 홈: 새로 뜨는 메뉴(30일, 최대 10개), 상권별 새로 들어온 메뉴 타임라인(30일, 상권마다 20줄), 추적 중인 메뉴. 우리 동네에 새로 들어온 디저트는 매장 × 메뉴의 최초 공개(판매 줄 최초 등재·매장 최초 공개·메뉴 최초 공개 중 가장 늦은 값) 기준이며 숨김 해제·판매 재개·재공개·재유행은 신규로 치지 않는다 |
 | `GET /api/public/menus/{slug}/places` | 메뉴의 공개 판매처 목록, 상권별 판매처 수, 체인 안내 |
 | `GET /api/public/areas/{areaSlug}/menus/{menuSlug}` | 상권 × 메뉴 판매처 목록. 없는 상권은 404 `AREA_NOT_FOUND`, 없거나 공개 페이지가 없는 메뉴는 404 `MENU_NOT_FOUND` |
 | `GET /api/public/search?q=` | 메뉴 검색(정규화 2~30자, 결과 최대 20개). 검색어 기록은 시간당 2,000건까지 |
 
 변경 요청에는 `X-XSRF-TOKEN` 헤더가 필요하다. 오류 응답은 `{code, message}` 형식이다.
 
+## 신호 판정
+
+- 판정 결과는 신호마다 인정(`COUNTED`)·만료(`EXPIRED`)·중복(`DUPLICATE`) 중 하나다. 만료·중복 신호는 지우지 않고 판정에서만 뺀다.
+- 조사에서 신규 출시를 확인하면 출처가 `store:{매장 id}`인 공급 신호를 만든다(메뉴마다 매장당 한 번). 점주 제출의 링크는 신호에 옮기지 않는다.
+- 유효기간은 관찰 시각부터 공급 60일, 그 밖(외부 수요·내부 수요·관측)은 30일이며, 그 시각이 되면 만료다.
+- 식별값: 공급·관측은 출처(앞의 `@`를 떼고 대소문자 무시)와 근거 게시물 주소(`www.`·`m.`, 추적 쿼리, 끝의 `/` 등 표기 차이 무시) 중 하나라도 같으면 같은 근거다. 수요는 종류·출처·관찰일(한국 시간)이 모두 같으면 같은 근거다.
+- 식별값이 겹치면 먼저 관찰된 것이 원본이고 나머지는 중복이다. 원본이 만료돼도 중복이 그 자리를 이어받지 않는다.
+- 공급·관측은 인정 2건 이상, 수요는 인정 1건 이상이면 그 종류를 인정하고, 인정 종류가 2개 이상이면 승격할 수 있다.
+
 ## 검색 추이
 
 - 매일 06:10(한국 시간)에 후보·유행 중 메뉴의 최근 56일 네이버 검색 추이를 메뉴 id 순으로 조회한다. 메뉴 하나가 실패해도 나머지는 계속하고, 호출 한도(429)를 넘거나 키 오류(401/403)가 나면 그날 실행을 멈춘다. 어제 값이 아직 없으면 하루 앞당긴 창으로 판정한다.
-- 급상승 규칙: 최근 7일 평균이 0보다 크고, 직전 28일 평균이 0이거나 그 2배 이상이면 급상승이다. 급상승이면 외부 수요 신호(출처 `naver-datalab`)를 기록하며, 같은 메뉴의 직전 자동 신호와 관측 시작일이 28일 미만이면 다시 기록하지 않는다(기록 시각은 신호가 아니라 검색 추이 결과에 남기므로 운영자가 신호를 지워도 28일간 다시 쌓이지 않는다). 자동 승격은 하지 않는다.
+- 급상승 규칙: 최근 7일 평균이 0보다 크고, 직전 28일 평균이 0이거나 그 2배 이상이면 급상승이다. 급상승이면 외부 수요 신호(출처 `naver-datalab`, 관찰 시각은 비교 구간 끝날(급상승 판정일)의 한국 자정)를 기록하며, 같은 메뉴의 직전 자동 신호와 관찰 시각이 28일 미만이면 다시 기록하지 않는다(기록 시각은 신호가 아니라 검색 추이 결과에 남기므로 운영자가 신호를 지워도 28일간 다시 쌓이지 않는다). 같은 기간 신호가 이미 있으면 기록하지 않는다. 자동 승격은 하지 않는다.
 - API 키가 없으면 서버는 정상 기동하고 예약 작업은 조용히 건너뛰며, 관리자 [지금 조회]는 키가 없다는 오류를 돌려준다.
 - 키는 네이버 클라우드 플랫폼 콘솔 → NAVER API HUB에서 발급한다.
 

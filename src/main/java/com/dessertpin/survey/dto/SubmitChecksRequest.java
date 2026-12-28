@@ -17,10 +17,11 @@ public record SubmitChecksRequest(@NotNull UUID sessionId,
 
 	public record Entry(@NotNull Integer menuId, @NotNull CheckResult result, SourceType sourceType,
 			@Size(max = 2000) String sourceUrl, Instant sourcePublishedAt, PurchaseMode purchaseMode,
-			@Size(max = 500) String saleNote) {
+			@Size(max = 500) String saleNote, Boolean newLaunch) {
 
 		CheckEntry toEntry() {
-			return new CheckEntry(menuId, result, sourceType, sourceUrl, sourcePublishedAt, purchaseMode, saleNote);
+			return new CheckEntry(menuId, result, sourceType, sourceUrl, sourcePublishedAt, purchaseMode, saleNote,
+					newLaunch);
 		}
 	}
 

@@ -21,7 +21,7 @@ class AdminSurveyControllerRaceTest {
 		private final RuntimeException toThrow;
 
 		ThrowingSurveyService(RuntimeException toThrow) {
-			super(null, null, null, null, null, null, null);
+			super(null, null, null, null, null, null, null, null);
 			this.toThrow = toThrow;
 		}
 
@@ -42,7 +42,7 @@ class AdminSurveyControllerRaceTest {
 
 	SubmitChecksRequest request() {
 		return new SubmitChecksRequest(UUID.randomUUID(), List.of(new SubmitChecksRequest.Entry(1,
-				CheckResult.NOT_FOUND, null, null, null, null, null)));
+				CheckResult.NOT_FOUND, null, null, null, null, null, null)));
 	}
 
 	@Test

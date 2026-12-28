@@ -17,6 +17,7 @@ import com.dessertpin.menu.InvalidStatusFilterException;
 import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
+import com.dessertpin.signal.DuplicateSignalException;
 import com.dessertpin.signal.InsufficientSignalsException;
 import com.dessertpin.signal.InvalidSignalException;
 import com.dessertpin.signal.SignalNotFoundException;
@@ -165,6 +166,11 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InsufficientSignalsException.class)
 	ResponseEntity<ApiError> insufficientSignals(InsufficientSignalsException e) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("INSUFFICIENT_SIGNALS", e.getMessage()));
+	}
+
+	@ExceptionHandler(DuplicateSignalException.class)
+	ResponseEntity<ApiError> duplicateSignal(DuplicateSignalException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("DUPLICATE_SIGNAL", e.getMessage()));
 	}
 
 	@ExceptionHandler(SignalNotFoundException.class)

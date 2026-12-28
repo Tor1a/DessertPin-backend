@@ -1,5 +1,6 @@
 package com.dessertpin;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -32,6 +33,13 @@ class SchemaV2Test extends IntegrationTest {
 	private int 메뉴() {
 		return jdbc.queryForObject(
 			"insert into menus (slug, name) values ('m', 'm') returning id", Integer.class);
+	}
+
+	@Test
+	void 최초_공개_시각_열이_있다() {
+		assertThat(jdbc.queryForList("select table_name from information_schema.columns "
+				+ "where column_name = 'first_published_at' and data_type = 'timestamp with time zone'", String.class))
+			.contains("store_menus", "menus");
 	}
 
 	@Test

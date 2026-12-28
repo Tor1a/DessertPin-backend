@@ -1,6 +1,7 @@
 package com.dessertpin.signal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -133,8 +134,8 @@ class MenuSignalApiTest extends IntegrationTest {
 		addSignal(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\" Cafe.A \",\"observedAt\":\"2026-12-10T00:00:00Z\"}")
 				.andExpect(status().isCreated()).andExpect(jsonPath("$.sourceKey").value("cafe.a"));
 		assertThat(jdbc.queryForObject("select source_key from menu_signals", String.class)).isEqualTo("cafe.a");
-		// 다시 다른 표기로 넣어도 같은 출처 하나로만 센다
-		addOk(id, "{\"signalType\":\"SUPPLY\",\"sourceKey\":\"CAFE.a\",\"observedAt\":\"2026-12-11T00:00:00Z\"}");
+		// 다시 다른 표기로 넣으면 같은 근거라 저장하지 않는다
+		assertDuplicate(addSignal(id, signal("SUPPLY", "CAFE.a", null, "2026-12-11T00:00:00Z")));
 		detail(id).andExpect(jsonPath("$.qualifiedSignalTypes.length()").value(0));
 	}
 
@@ -206,6 +207,39 @@ class MenuSignalApiTest extends IntegrationTest {
 		assertThat(jdbc.queryForObject("select count(*) from menu_signals", Integer.class)).isEqualTo(1);
 	}
 
+	long insert(int menuId, String type, String sourceKey, String observedAt) {
+		return jdbc.queryForObject("insert into menu_signals (menu_id, signal_type, source_key, observed_at)"
+				+ " values (?, ?, ?, ?::timestamptz) returning id", Long.class, menuId, type, sourceKey, observedAt);
+	}
+
+	@Test
+	void 상세의_신호마다_판정과_만료_시각이_나온다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		long original = insert(id, "SUPPLY", "store:a", "2026-12-19T00:00:00Z");
+		long duplicate = insert(id, "SUPPLY", "store:a", "2026-12-20T00:00:00Z");
+		long expired = insert(id, "OBSERVATION", "cafe.a", "2026-11-11T00:00:00Z");
+		long demand = insert(id, "EXTERNAL_DEMAND", null, "2026-12-21T00:00:00Z");
+		detail(id).andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "private, no-store"))
+				.andExpect(jsonPath("$.signals[0].id").value(demand))
+				.andExpect(jsonPath("$.signals[0].standing").value("COUNTED"))
+				.andExpect(jsonPath("$.signals[0].expiresAt").value("2027-01-20T00:00:00Z"))
+				.andExpect(jsonPath("$.signals[0].duplicateOfId").value(nullValue()))
+				.andExpect(jsonPath("$.signals[1].id").value(duplicate))
+				.andExpect(jsonPath("$.signals[1].standing").value("DUPLICATE"))
+				.andExpect(jsonPath("$.signals[1].expiresAt").value(nullValue()))
+				.andExpect(jsonPath("$.signals[1].duplicateOfId").value(original))
+				.andExpect(jsonPath("$.signals[2].id").value(original))
+				.andExpect(jsonPath("$.signals[2].standing").value("COUNTED"))
+				.andExpect(jsonPath("$.signals[2].expiresAt").value("2027-02-17T00:00:00Z"))
+				.andExpect(jsonPath("$.signals[3].id").value(expired))
+				.andExpect(jsonPath("$.signals[3].standing").value("EXPIRED"))
+				.andExpect(jsonPath("$.signals[3].expiresAt").value("2026-12-11T00:00:00Z"))
+				.andExpect(jsonPath("$.qualifiedSignalTypes.length()").value(1))
+				.andExpect(jsonPath("$.qualifiedSignalTypes[0]").value("EXTERNAL_DEMAND"))
+				.andExpect(jsonPath("$.promotable").value(false));
+	}
+
 	@Test
 	void 상세에_인정된_신호_종류와_승격_가능_여부가_나온다() throws Exception {
 		int id = menu("두쫀쿠", "dujjonku");
@@ -220,5 +254,87 @@ class MenuSignalApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.qualifiedSignalTypes[0]").value("SUPPLY"))
 				.andExpect(jsonPath("$.qualifiedSignalTypes[1]").value("INTERNAL_DEMAND"))
 				.andExpect(jsonPath("$.promotable").value(true));
+	}
+
+	static String signal(String type, String sourceKey, String evidenceUrl, String observedAt) {
+		return "{\"signalType\":\"" + type + "\""
+				+ (sourceKey == null ? "" : ",\"sourceKey\":\"" + sourceKey + "\"")
+				+ (evidenceUrl == null ? "" : ",\"evidenceUrl\":\"" + evidenceUrl + "\"")
+				+ ",\"observedAt\":\"" + observedAt + "\"}";
+	}
+
+	void assertDuplicate(ResultActions result) throws Exception {
+		result.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DUPLICATE_SIGNAL"));
+	}
+
+	int signalCount() {
+		return jdbc.queryForObject("select count(*) from menu_signals", Integer.class);
+	}
+
+	@Test
+	void 같은_출처를_다시_저장하면_409이고_겹친_신호를_알려준다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		// 2026-12-09T15:00Z는 한국 날짜로 12-10이다.
+		long first = addOk(id, signal("SUPPLY", "store:a", null, "2026-12-09T15:00:00Z"));
+		ResultActions again = addSignal(id, signal("SUPPLY", " Store:A ", null, "2026-12-11T00:00:00Z"));
+		assertDuplicate(again);
+		again.andExpect(jsonPath("$.message")
+				.value("이미 같은 근거가 기록되어 있습니다(신호 #" + first + ", 공급, 2026-12-10)"));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 같은_게시물의_다른_표기는_409() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("SUPPLY", "cafe_a", "https://www.instagram.com/p/AbC123/?igsh=xyz", "2026-12-10T00:00:00Z"));
+		assertDuplicate(addSignal(id,
+				signal("SUPPLY", "@cafe_b", "https://instagram.com/reel/AbC123", "2026-12-11T00:00:00Z")));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 종류가_달라도_같은_출처는_409() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("OBSERVATION", "cafe_a", null, "2026-12-10T00:00:00Z"));
+		assertDuplicate(addSignal(id, signal("SUPPLY", "cafe_a", null, "2026-12-11T00:00:00Z")));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 수요_신호는_같은_날짜와_출처면_409이고_날짜가_다르면_저장한다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("EXTERNAL_DEMAND", "google", null, "2026-12-10T00:00:00Z"));
+		assertDuplicate(addSignal(id, signal("EXTERNAL_DEMAND", "google", null, "2026-12-10T01:00:00Z")));
+		addOk(id, signal("EXTERNAL_DEMAND", "google", null, "2026-12-11T00:00:00Z"));
+		assertThat(signalCount()).isEqualTo(2);
+	}
+
+	@Test
+	void 만료된_신호와_같은_근거도_409() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		addOk(id, signal("SUPPLY", "store:a", null, "2026-10-21T00:00:00Z")); // 61일 전
+		assertDuplicate(addSignal(id, signal("SUPPLY", "store:a", null, "2026-12-20T00:00:00Z")));
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 겹치는_신호를_지우면_같은_근거를_다시_저장할_수_있다() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		String body = signal("SUPPLY", "store:a", null, "2026-12-10T00:00:00Z");
+		long first = addOk(id, body);
+		mvc.perform(admin.auth(delete("/api/admin/menus/" + id + "/signals/" + first)))
+				.andExpect(status().isNoContent());
+		addOk(id, body);
+		assertThat(signalCount()).isEqualTo(1);
+	}
+
+	@Test
+	void 다른_메뉴에는_같은_근거를_저장할_수_있다() throws Exception {
+		int a = menu("가", "a");
+		int b = menu("나", "b");
+		String body = signal("SUPPLY", "store:a", null, "2026-12-10T00:00:00Z");
+		addOk(a, body);
+		addOk(b, body);
+		assertThat(signalCount()).isEqualTo(2);
 	}
 }

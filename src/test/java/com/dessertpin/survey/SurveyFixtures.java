@@ -28,15 +28,15 @@ final class SurveyFixtures {
 	}
 
 	static CheckEntry entry(int menuId, CheckResult result) {
-		return new CheckEntry(menuId, result, null, null, null, null, null);
+		return new CheckEntry(menuId, result, null, null, null, null, null, null);
 	}
 
 	static CheckEntry visit(int menuId) {
-		return new CheckEntry(menuId, CheckResult.FOUND, SourceType.VISIT, null, null, null, null);
+		return new CheckEntry(menuId, CheckResult.FOUND, SourceType.VISIT, null, null, null, null, null);
 	}
 
 	static CheckEntry post(int menuId, String url, Instant publishedAt) {
-		return new CheckEntry(menuId, CheckResult.FOUND, SourceType.PUBLIC_POST, url, publishedAt, null, null);
+		return new CheckEntry(menuId, CheckResult.FOUND, SourceType.PUBLIC_POST, url, publishedAt, null, null, null);
 	}
 
 	static int count(JdbcTemplate jdbc, String table) {

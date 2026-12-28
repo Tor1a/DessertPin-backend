@@ -112,13 +112,15 @@ public class MenuService {
 	@Transactional
 	public Menu changeStatus(Integer id, MenuStatus next) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
+		Instant now = Instant.now(clock);
 		if (menu.getStatus() == MenuStatus.CANDIDATE && next == MenuStatus.TRENDING) {
 			List<MenuSignal> all = signals.findAllByMenuId(id);
-			if (!PromotionRule.promotable(all)) {
-				throw new InsufficientSignalsException(PromotionRule.qualifiedTypes(all));
+			PromotionRule.Evaluation evaluation = PromotionRule.evaluate(all, now);
+			if (!evaluation.promotable()) {
+				throw new InsufficientSignalsException(evaluation.qualifiedTypes());
 			}
 		}
-		menu.changeStatus(next, Instant.now(clock));
+		menu.changeStatus(next, now);
 		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));
 		return menu;
 	}
@@ -147,7 +149,7 @@ public class MenuService {
 	public AdminMenuDetailResponse detail(Integer id) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
-				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id));
+				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), Instant.now(clock));
 	}
 
 	public List<Menu> findAll() {

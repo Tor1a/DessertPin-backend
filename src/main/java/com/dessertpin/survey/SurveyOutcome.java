@@ -1,4 +1,4 @@
 package com.dessertpin.survey;
 
-public record SurveyOutcome(boolean alreadyRecorded, int recorded) {
+public record SurveyOutcome(boolean alreadyRecorded, int recorded, int supplySignals) {
 }

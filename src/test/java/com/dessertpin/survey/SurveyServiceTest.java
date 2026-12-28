@@ -14,6 +14,7 @@ import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
 import com.dessertpin.support.RecordingPageRevalidator;
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -87,7 +88,7 @@ class SurveyServiceTest extends IntegrationTest {
 	@Test
 	void 판매_확인은_판매_관계를_만든다() {
 		SurveyOutcome outcome = submit(visit(menu));
-		assertThat(outcome).isEqualTo(new SurveyOutcome(false, 1));
+		assertThat(outcome).isEqualTo(new SurveyOutcome(false, 1, 0));
 		Map<String, Object> r = row();
 		assertThat(r.get("is_active")).isEqualTo(true);
 		assertThat(r.get("last_verified_at")).isNotNull();
@@ -99,11 +100,11 @@ class SurveyServiceTest extends IntegrationTest {
 	}
 
 	CheckEntry visitWith(PurchaseMode mode, String note) {
-		return new CheckEntry(menu, CheckResult.FOUND, SourceType.VISIT, null, null, mode, note);
+		return new CheckEntry(menu, CheckResult.FOUND, SourceType.VISIT, null, null, mode, note, null);
 	}
 
 	CheckEntry recheckWith(PurchaseMode mode, String note) {
-		return new CheckEntry(menu, CheckResult.FOUND, null, null, null, mode, note);
+		return new CheckEntry(menu, CheckResult.FOUND, null, null, null, mode, note, null);
 	}
 
 	@Test
@@ -192,11 +193,42 @@ class SurveyServiceTest extends IntegrationTest {
 		seedActive();
 		jdbc.update("update store_menus set purchase_mode = 'WALK_IN', sale_note = '원래'");
 		for (CheckResult result : List.of(CheckResult.NOT_FOUND, CheckResult.INCONCLUSIVE, CheckResult.ENDED)) {
-			submit(new CheckEntry(menu, result, null, null, null, PurchaseMode.DELIVERY_ONLY, "바뀌면 안 됨"));
+			submit(new CheckEntry(menu, result, null, null, null, PurchaseMode.DELIVERY_ONLY, "바뀌면 안 됨", null));
 			clock.advance(Duration.ofMinutes(1));
 			assertThat(row().get("purchase_mode")).isEqualTo("WALK_IN");
 			assertThat(row().get("sale_note")).isEqualTo("원래");
 		}
+	}
+
+	Instant timeOf(String column) {
+		return ((Timestamp) row().get(column)).toInstant();
+	}
+
+	LocalDate firstSeenOn() {
+		return ((Date) row().get("first_seen_on")).toLocalDate();
+	}
+
+	@Test
+	void 새_판매처의_최초_공개_시각은_등재_시각이다() {
+		submit(visit(menu));
+		assertThat(timeOf("first_published_at")).isEqualTo(T0);
+		assertThat(timeOf("published_at")).isEqualTo(T0);
+		assertThat(firstSeenOn()).isEqualTo(LocalDate.of(2026, 12, 21));
+	}
+
+	@Test
+	void 판매를_재개해도_최초_공개_시각과_첫_확인일은_그대로다() {
+		submit(visit(menu));
+		clock.advance(Duration.ofMinutes(1));
+		submit(entry(menu, CheckResult.ENDED));
+		clock.advance(Duration.ofDays(10));
+		Instant revivedAt = clock.instant();
+
+		submit(visit(menu));
+
+		assertThat(timeOf("published_at")).isEqualTo(revivedAt);
+		assertThat(timeOf("first_published_at")).isEqualTo(T0);
+		assertThat(firstSeenOn()).isEqualTo(LocalDate.of(2026, 12, 21));
 	}
 
 	@Test
@@ -461,8 +493,8 @@ class SurveyServiceTest extends IntegrationTest {
 	void 같은_조사를_두_번_제출하면_한_번만_기록한다() {
 		UUID session = UUID.randomUUID();
 		List<CheckEntry> entries = List.of(visit(menu));
-		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(false, 1));
-		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(false, 1, 0));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0, 0));
 		assertThat(count(jdbc, "menu_checks")).isEqualTo(1);
 		assertThat(count(jdbc, "store_menus")).isEqualTo(1);
 	}
@@ -474,7 +506,7 @@ class SurveyServiceTest extends IntegrationTest {
 		List<CheckEntry> entries = List.of(entry(menu, CheckResult.NOT_FOUND));
 		service.submit(store, session, entries);
 		clock.advance(Duration.ofMinutes(1));
-		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0, 0));
 		assertThat(row().get("hidden_at")).isNull();
 		assertThat(count(jdbc, "menu_checks")).isEqualTo(2);
 	}
