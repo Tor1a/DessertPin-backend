@@ -88,7 +88,7 @@ class SurveyServiceTest extends IntegrationTest {
 	@Test
 	void 판매_확인은_판매_관계를_만든다() {
 		SurveyOutcome outcome = submit(visit(menu));
-		assertThat(outcome).isEqualTo(new SurveyOutcome(false, 1, 0));
+		assertThat(outcome).isEqualTo(new SurveyOutcome(false, 1, 0, true));
 		Map<String, Object> r = row();
 		assertThat(r.get("is_active")).isEqualTo(true);
 		assertThat(r.get("last_verified_at")).isNotNull();
@@ -493,8 +493,8 @@ class SurveyServiceTest extends IntegrationTest {
 	void 같은_조사를_두_번_제출하면_한_번만_기록한다() {
 		UUID session = UUID.randomUUID();
 		List<CheckEntry> entries = List.of(visit(menu));
-		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(false, 1, 0));
-		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0, 0));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(false, 1, 0, true));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0, 0, false));
 		assertThat(count(jdbc, "menu_checks")).isEqualTo(1);
 		assertThat(count(jdbc, "store_menus")).isEqualTo(1);
 	}
@@ -506,7 +506,7 @@ class SurveyServiceTest extends IntegrationTest {
 		List<CheckEntry> entries = List.of(entry(menu, CheckResult.NOT_FOUND));
 		service.submit(store, session, entries);
 		clock.advance(Duration.ofMinutes(1));
-		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0, 0));
+		assertThat(service.submit(store, session, entries)).isEqualTo(new SurveyOutcome(true, 0, 0, false));
 		assertThat(row().get("hidden_at")).isNull();
 		assertThat(count(jdbc, "menu_checks")).isEqualTo(2);
 	}
@@ -604,5 +604,79 @@ class SurveyServiceTest extends IntegrationTest {
 		int archived = menu(jdbc, "old", "ARCHIVED");
 		assertThatThrownBy(() -> submit(visit(menu), visit(archived))).isInstanceOf(MenuNotTrackedException.class);
 		assertThat(revalidator.calls()).isEmpty();
+	}
+
+	Instant storeTime(String column) {
+		Timestamp time = jdbc.queryForObject("select " + column + " from stores where id = ?", Timestamp.class, store);
+		return time == null ? null : time.toInstant();
+	}
+
+	@Test
+	void allMenusEnteredIsFullSurvey() {
+		int second = menu(jdbc, "tanghulu", "STEADY");
+		menu(jdbc, "old", "ARCHIVED");
+		Instant partialAt = T0.minus(Duration.ofDays(3));
+		jdbc.update("update stores set last_partial_checked_at = ? where id = ?", Timestamp.from(partialAt), store);
+
+		SurveyOutcome outcome = submit(visit(menu), entry(second, CheckResult.INCONCLUSIVE));
+
+		assertThat(outcome.fullSurvey()).isTrue();
+		assertThat(storeTime("last_checked_at")).isEqualTo(T0);
+		assertThat(storeTime("last_partial_checked_at")).isEqualTo(partialAt);
+	}
+
+	@Test
+	void someMenusEnteredIsPartial() {
+		menu(jdbc, "tanghulu", "STEADY");
+
+		SurveyOutcome outcome = submit(
+				new CheckEntry(menu, CheckResult.FOUND, SourceType.VISIT, null, null, null, null, true));
+
+		assertThat(outcome).isEqualTo(new SurveyOutcome(false, 1, 1, false));
+		assertThat(storeTime("last_checked_at")).isNull();
+		assertThat(storeTime("last_partial_checked_at")).isEqualTo(T0);
+		assertThat(count(jdbc, "menu_checks")).isEqualTo(1);
+		assertThat(row().get("is_active")).isEqualTo(true);
+		assertThat(count(jdbc, "menu_signals")).isEqualTo(1);
+		assertThat(revalidator.calls()).hasSize(1);
+	}
+
+	@Test
+	void partialSurveyKeepsPreviousFullSurveyTime() {
+		submit(visit(menu));
+		menu(jdbc, "tanghulu", "STEADY");
+		clock.advance(Duration.ofDays(2));
+
+		submit(entry(menu, CheckResult.FOUND));
+
+		assertThat(storeTime("last_checked_at")).isEqualTo(T0);
+		assertThat(storeTime("last_partial_checked_at")).isEqualTo(T0.plus(Duration.ofDays(2)));
+	}
+
+	@Test
+	void fullSurveyUsesServerMenuList() {
+		int second = menu(jdbc, "tanghulu", "STEADY");
+		List<CheckEntry> onScreen = List.of(visit(menu), visit(second));
+		menu(jdbc, "added", "CANDIDATE");
+
+		SurveyOutcome outcome = service.submit(store, UUID.randomUUID(), onScreen);
+
+		assertThat(outcome.fullSurvey()).isFalse();
+		assertThat(storeTime("last_checked_at")).isNull();
+		assertThat(storeTime("last_partial_checked_at")).isEqualTo(T0);
+	}
+
+	@Test
+	void resendChangesNothing() {
+		UUID session = UUID.randomUUID();
+		int second = menu(jdbc, "tanghulu", "STEADY");
+		service.submit(store, session, List.of(visit(menu)));
+		clock.advance(Duration.ofDays(1));
+
+		SurveyOutcome outcome = service.submit(store, session, List.of(visit(menu), visit(second)));
+
+		assertThat(outcome).isEqualTo(new SurveyOutcome(true, 0, 0, false));
+		assertThat(storeTime("last_checked_at")).isNull();
+		assertThat(storeTime("last_partial_checked_at")).isEqualTo(T0);
 	}
 }

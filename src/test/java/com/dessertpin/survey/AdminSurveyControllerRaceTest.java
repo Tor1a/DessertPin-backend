@@ -21,7 +21,7 @@ class AdminSurveyControllerRaceTest {
 		private final RuntimeException toThrow;
 
 		ThrowingSurveyService(RuntimeException toThrow) {
-			super(null, null, null, null, null, null, null, null);
+			super(null, null, null, null, null, null, null, null, null);
 			this.toThrow = toThrow;
 		}
 

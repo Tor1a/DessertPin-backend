@@ -116,7 +116,7 @@ public class SurveyQueryService {
 	private static StoreRow row(Store s, Map<UUID, Map<String, LatestCheck>> results,
 			Map<UUID, List<Listing>> listings) {
 		return new StoreRow(s.getId(), s.getName(), s.getInstagramHandle(), s.getCheckTier().name(),
-				s.getLastCheckedAt(), SurveyDue.dueAt(s),
+				s.getLastCheckedAt(), s.getLastPartialCheckedAt(), SurveyDue.dueAt(s),
 				results.getOrDefault(s.getId(), Map.of()), listings.getOrDefault(s.getId(), List.of()));
 	}
 }

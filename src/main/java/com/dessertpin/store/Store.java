@@ -69,6 +69,10 @@ public class Store {
 	@Column(name = "last_checked_at")
 	private Instant lastCheckedAt;
 
+	/** 일부 메뉴만 확인한 마지막 시각. 조사 기한에는 쓰지 않는다. */
+	@Column(name = "last_partial_checked_at")
+	private Instant lastPartialCheckedAt;
+
 	@Column(name = "is_published", nullable = false)
 	private boolean published = false;
 
@@ -153,6 +157,10 @@ public class Store {
 
 	public void markChecked(Instant now) {
 		this.lastCheckedAt = now;
+	}
+
+	public void markPartiallyChecked(Instant now) {
+		this.lastPartialCheckedAt = now;
 	}
 
 	/** 조사 대상: 개인 매장이고 영업 중. */

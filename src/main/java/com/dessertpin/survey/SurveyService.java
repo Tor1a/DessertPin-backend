@@ -45,6 +45,7 @@ public class SurveyService {
 	private final MenuRepository menus;
 	private final StoreMenuRepository storeMenus;
 	private final MenuCheckRepository checks;
+	private final SurveyQueryRepository surveyQueries;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 	private final PublicPaths publicPaths;
@@ -62,7 +63,7 @@ public class SurveyService {
 		List<UUID> recordedStores = checks.findStoreIdsBySessionId(sessionId);
 		if (!recordedStores.isEmpty()) {
 			if (recordedStores.stream().allMatch(storeId::equals)) {
-				return new SurveyOutcome(true, 0, 0);
+				return new SurveyOutcome(true, 0, 0, false);
 			}
 			throw new CheckSessionConflictException(sessionId);
 		}
@@ -94,9 +95,19 @@ public class SurveyService {
 
 		checks.saveAll(records);
 		int supplySignals = addSupplySignals(store, entries, now);
-		store.markChecked(now);
+		// 화면에 보인 메뉴가 아니라 저장 시점의 조사 대상 메뉴로 판정한다.
+		boolean fullSurvey = coversAllSurveyMenus(menuById.keySet());
+		if (fullSurvey) {
+			store.markChecked(now);
+		} else {
+			store.markPartiallyChecked(now);
+		}
 		publish(changed);
-		return new SurveyOutcome(false, records.size(), supplySignals);
+		return new SurveyOutcome(false, records.size(), supplySignals, fullSurvey);
+	}
+
+	private boolean coversAllSurveyMenus(Set<Integer> enteredMenuIds) {
+		return surveyQueries.findSurveyMenus().stream().map(Menu::getId).allMatch(enteredMenuIds::contains);
 	}
 
 	private Map<Integer, Menu> validateEntries(List<CheckEntry> entries) {

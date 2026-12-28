@@ -15,7 +15,7 @@ public record SurveyResponse(List<MenuColumn> menus, List<StoreRow> stores, Surv
 	}
 
 	public record StoreRow(UUID id, String name, String instagramHandle, String checkTier, Instant lastCheckedAt,
-			Instant dueAt, Map<String, LatestCheck> results, List<Listing> listings) {
+			Instant lastPartialCheckedAt, Instant dueAt, Map<String, LatestCheck> results, List<Listing> listings) {
 	}
 
 	public record LatestCheck(CheckResult result, Instant checkedAt) {
