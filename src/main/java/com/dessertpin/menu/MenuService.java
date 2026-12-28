@@ -7,6 +7,8 @@ import java.util.Objects;
 import java.util.Optional;
 import com.dessertpin.menu.dto.UpdateMenuRequest;
 import com.dessertpin.menu.dto.AdminMenuDetailResponse;
+import com.dessertpin.menu.photo.MenuPhotoService;
+import com.dessertpin.menu.photo.MenuPhotoStore;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
 import com.dessertpin.revalidate.PublicPaths;
 import com.dessertpin.signal.InsufficientSignalsException;
@@ -34,6 +36,7 @@ public class MenuService {
 	private final ApplicationEventPublisher events;
 	private final JdbcTemplate jdbc;
 	private final PublicPaths publicPaths;
+	private final MenuPhotoStore photos;
 
 	@Transactional
 	public Menu create(String name, String slug) {
@@ -181,11 +184,15 @@ public class MenuService {
 		}
 	}
 
-	/** 메뉴, 표기, 신호, 현재 단계의 사유를 쿼리 하나씩으로 읽는다. */
+	/** 메뉴, 표기, 신호, 현재 단계의 사유, 사진 정보(바이트 제외)를 쿼리 하나씩으로 읽는다. */
 	public AdminMenuDetailResponse detail(Integer id) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
 				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), currentStatusReason(menu).orElse(null),
+				photos.findMeta(id)
+						.map(p -> new MenuPhotoService.PhotoView(MenuPhotoService.publicUrl(menu.getSlug(), p.sha256()),
+								p.credit()))
+						.orElse(null),
 				Instant.now(clock));
 	}
 

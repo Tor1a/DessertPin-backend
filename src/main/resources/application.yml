@@ -1,6 +1,10 @@
 spring:
   application:
     name: DessertPin
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/dessertpin}
     username: ${DB_USERNAME:dessertpin}
@@ -16,6 +20,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8081}
+  tomcat:
+    # 크기 제한을 넘긴 업로드도 연결을 끊지 않고 400을 돌려줄 수 있게 남은 본문을 읽어 버리는 한도.
+    max-swallow-size: 20MB
   servlet:
     session:
       cookie:
