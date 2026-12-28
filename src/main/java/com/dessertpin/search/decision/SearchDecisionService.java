@@ -45,7 +45,7 @@ public class SearchDecisionService {
 
 	@Transactional
 	public SearchDecisionResponse decide(SearchDecisionRequest request) {
-		String query = MenuTermService.normalize(request.query());
+		String query = normalize(request.query());
 		SearchDecisionAction action = request.action();
 		Instant now = Instant.now(clock);
 		// 발견 단어 처리와 같은 순서(발견 단어 → 처리 기록)로 잠가 서로 교착하지 않게 한다.
@@ -89,9 +89,17 @@ public class SearchDecisionService {
 	/** 처리 기록만 지운다. 만든 메뉴·별칭·신호는 그대로 둔다. */
 	@Transactional
 	public void undo(String raw) {
-		if (decisions.deleteByQuery(MenuTermService.normalize(raw)) == 0) {
+		if (decisions.deleteByQuery(normalize(raw)) == 0) {
 			throw SearchDecisionException.notFound();
 		}
+	}
+
+	/** 처리와 되돌리기에 함께 적용하는 검색어 제약. PostgreSQL이 받지 못하는 NUL 문자도 거른다. */
+	private static String normalize(String raw) {
+		if (raw.length() > SearchDecisionRequest.MAX_QUERY_LENGTH || raw.indexOf('\0') >= 0) {
+			throw SearchDecisionException.invalidQuery();
+		}
+		return MenuTermService.normalize(raw);
 	}
 
 	private int searches(String query, Instant now) {

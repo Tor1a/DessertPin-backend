@@ -273,6 +273,23 @@ class SearchDecisionApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void NUL_문자가_든_검색어는_400() throws Exception {
+		dismiss("두쫀\\u0000쿠").andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		mvc.perform(admin.auth(delete(URL).param("query", "두쫀\0쿠"))).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+		assertThat(count("search_query_decisions")).isZero();
+	}
+
+	@Test
+	void 되돌릴_검색어는_50자까지() throws Exception {
+		mvc.perform(admin.auth(delete(URL).param("query", "a".repeat(50)))).andExpect(status().isNotFound());
+		mvc.perform(admin.auth(delete(URL).param("query", "a".repeat(51)))).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+	}
+
+	@Test
 	void 이미_처리한_검색어는_409() throws Exception {
 		dismiss("두쫀쿠").andExpect(status().isCreated());
 

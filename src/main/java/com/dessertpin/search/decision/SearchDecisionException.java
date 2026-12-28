@@ -20,6 +20,10 @@ public class SearchDecisionException extends RuntimeException {
 		return new SearchDecisionException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", field + " 값이 필요합니다.");
 	}
 
+	static SearchDecisionException invalidQuery() {
+		return new SearchDecisionException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "요청 값이 올바르지 않습니다.");
+	}
+
 	static SearchDecisionException invalidAliasTarget() {
 		return new SearchDecisionException(HttpStatus.BAD_REQUEST, "INVALID_ALIAS_TARGET",
 				"보관한 메뉴에는 별칭을 연결할 수 없습니다.");
