@@ -189,7 +189,6 @@ public class MenuService {
 		if (menu.getStatus() != MenuStatus.CANDIDATE) {
 			throw new MenuNotDeletableException();
 		}
-		jdbc.update("delete from reports where store_menu_id in (select id from store_menus where menu_id = ?)", id);
 		jdbc.update("delete from menu_checks where menu_id = ?", id);
 		jdbc.update("delete from store_menus where menu_id = ?", id);
 		jdbc.update("delete from menu_signals where menu_id = ?", id);

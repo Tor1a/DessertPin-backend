@@ -79,10 +79,14 @@ class StoreDeleteApiTest extends IntegrationTest {
 		jdbc.update("insert into store_areas(store_id, area_id) values (?, ?)", keep, area);
 		check(target, menu);
 		check(keep, menu);
-		UUID storeMenu = jdbc.queryForObject("select id from store_menus where store_id = ?", UUID.class, target);
-		jdbc.update("insert into reports(store_id, report_type, reporter_hash) values (?, 'CLOSED', 'h')", target);
-		jdbc.update("insert into reports(store_menu_id, store_id, report_type, reporter_hash) values (?, ?, 'MENU_ENDED', 'h')",
-				storeMenu, keep);
+		jdbc.update("insert into reports(kind, menu_id, store_id, visitor_id) values ('ENDED', ?, ?, gen_random_uuid())",
+				menu, target);
+		// 승인 때 연결한 매장을 지우면 제보 이력은 남고 연결만 끊긴다.
+		jdbc.update("""
+				insert into reports(kind, menu_id, store_name, area_id, visitor_id, status, linked_store_id)
+				values ('NEW_STORE', ?, '새 가게', ?, gen_random_uuid(), 'ACCEPTED', ?)
+				""", menu, area, target);
+		jdbc.update("insert into store_rechecks values (?, ?, now(), 'NEW_STORE')", target, menu);
 		jdbc.update("update stores set is_published = false where id = ?", target);
 
 		remove(target).andExpect(status().isNoContent());
@@ -92,7 +96,9 @@ class StoreDeleteApiTest extends IntegrationTest {
 		assertThat(count("menu_checks")).isEqualTo(1);
 		assertThat(count("store_menus")).isEqualTo(1);
 		assertThat(count("store_areas")).isEqualTo(1);
-		assertThat(count("reports")).isZero();
+		assertThat(count("reports")).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select linked_store_id from reports", UUID.class)).isNull();
+		assertThat(count("store_rechecks")).isZero();
 		assertThat(count("areas")).isEqualTo(1);
 		assertThat(count("menus")).isEqualTo(1);
 	}

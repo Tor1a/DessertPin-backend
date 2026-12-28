@@ -22,6 +22,7 @@ import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.photo.InvalidPhotoException;
+import com.dessertpin.report.InvalidReportException;
 import com.dessertpin.search.decision.SearchDecisionException;
 import com.dessertpin.signal.DuplicateSignalException;
 import com.dessertpin.signal.InsufficientSignalsException;
@@ -67,6 +68,11 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(MethodArgumentNotValidException.class)
 	ResponseEntity<ApiError> invalid(MethodArgumentNotValidException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", "요청 값이 올바르지 않습니다."));
+	}
+
+	@ExceptionHandler(InvalidReportException.class)
+	ResponseEntity<ApiError> invalidReport(InvalidReportException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 
 	@ExceptionHandler(InvalidStatusFilterException.class)

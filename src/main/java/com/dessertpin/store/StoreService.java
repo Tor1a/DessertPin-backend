@@ -126,8 +126,6 @@ public class StoreService {
 		List<Menu> sold = menuRepository.findAllSoldByStore(id);
 		// 판매 관계와 상권을 지우기 전에 경로를 계산한다.
 		List<String> paths = sold.isEmpty() ? List.of() : publicPaths.forMenus(sold);
-		jdbc.update("delete from reports where store_id = ? or store_menu_id in (select id from store_menus where store_id = ?)",
-				id, id);
 		jdbc.update("delete from menu_checks where store_id = ?", id);
 		jdbc.update("delete from store_menus where store_id = ?", id);
 		jdbc.update("delete from store_areas where store_id = ?", id);
