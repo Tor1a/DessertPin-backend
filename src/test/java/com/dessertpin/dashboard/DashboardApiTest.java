@@ -321,6 +321,19 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void checkAtInactiveStoreDoesNotCountAsSurveyed() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "up", "급상승", "TRENDING");
+		snapshot(menu, "NAVER", true, 2.0, 1);
+		for (String inactive : List.of("CLOSED", "TEMP_CLOSED")) {
+			UUID closed = store(inactive, "INDEPENDENT", null);
+			jdbc.update("update stores set status = ? where id = ?", inactive, closed);
+			check(closed, menu, "FOUND");
+		}
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(menu)));
+	}
+
+	@Test
 	void excludesStaleOrNotRising() throws Exception {
 		int stale = PublicFixtures.menu(jdbc, "stale", "오래됨", "TRENDING");
 		snapshot(stale, "NAVER", true, 2.0, 8);
