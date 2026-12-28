@@ -155,6 +155,31 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void searchEvidenceIncludesEightWeeksOldestFirst() throws Exception {
+		int id = menu("TRENDING");
+		LocalDate end = TODAY.minusDays(1);
+		snapshot(id, end, 3.24);
+		jdbc.update("update menu_trend_snapshots set weekly_averages = array[1,2,3,4,5,6,7,8]::double precision[]");
+
+		detail()
+				.andExpect(jsonPath("$.evidence.search.weekly.length()").value(8))
+				.andExpect(jsonPath("$.evidence.search.weekly[0].from").value(end.minusDays(55).toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[0].to").value(end.minusDays(49).toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[0].avg").value(1.0))
+				.andExpect(jsonPath("$.evidence.search.weekly[7].from").value(end.minusDays(6).toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[7].to").value(end.toString()))
+				.andExpect(jsonPath("$.evidence.search.weekly[7].avg").value(8.0));
+	}
+
+	@Test
+	void staleSearchHasNoWeekly() throws Exception {
+		int id = menu("TRENDING");
+		snapshot(id, TODAY.minusDays(15), 3.24);
+
+		detail().andExpect(jsonPath("$.evidence.search").value((Object) null));
+	}
+
+	@Test
 	void 보관_메뉴는_근거가_null() throws Exception {
 		int id = menu("ARCHIVED");
 		jdbc.update("update menus set description = '추억의 맛' where id = ?", id);
