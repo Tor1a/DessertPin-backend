@@ -328,6 +328,12 @@ class UsageEventApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void oversizedSlugIsRejected() throws Exception {
+		rejected(body("menuSlug", "a".repeat(101)));
+		rejected(body("type", "AREA_MENU_VIEW", "areaSlug", "a".repeat(101)));
+	}
+
+	@Test
 	void unknownType() throws Exception {
 		rejected(body("type", "PURCHASE"));
 	}
