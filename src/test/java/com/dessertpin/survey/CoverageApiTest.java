@@ -93,6 +93,14 @@ class CoverageApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void hiddenAndInactiveIsEnded() throws Exception {
+		jdbc.update("update store_menus set is_active = false, hidden_at = now(), hidden_reason = 'STALE' where id = ?",
+				sell(store(area)));
+
+		expectCounts(coverage(menu), 0, 1, 0, 0, 1, 0, 0);
+	}
+
+	@Test
 	void listedFollowsThePublicCondition() throws Exception {
 		// 매장 비공개: 판매 관계는 활성이지만 공개 화면에는 없다.
 		UUID unpublished = store(area);

@@ -33,7 +33,7 @@ public class CoverageService {
 				      when exists (select 1 from public_store_menus v where v.menu_id = ? and v.store_id = s.id)
 				        then 'LISTED'
 				      when sm.is_active then 'NOT_PUBLIC'
-				      when not sm.is_active and sm.hidden_at is null then 'ENDED'
+				      when not sm.is_active then 'ENDED'
 				      when sm.id is null and (
 				             select c.result from menu_checks c
 				             where c.store_id = s.id and c.menu_id = ? and c.result <> 'INCONCLUSIVE'
