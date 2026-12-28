@@ -74,6 +74,9 @@ public class StoreMenu {
 	@Column(name = "published_at")
 	private Instant publishedAt;
 
+	@Column(name = "first_published_at")
+	private Instant firstPublishedAt;
+
 	@Column(name = "is_active", nullable = false)
 	private boolean active = true;
 
@@ -105,6 +108,7 @@ public class StoreMenu {
 		sm.firstSeenOn = today;
 		sm.lastVerifiedAt = now;
 		sm.publishedAt = now;
+		sm.firstPublishedAt = now;
 		sm.active = true;
 		return sm;
 	}

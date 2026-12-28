@@ -98,16 +98,23 @@ public class PlaceQueryRepository {
 	}
 
 	/**
-	 * 매장 × 메뉴의 가장 이른 공개 시각이 since 이후인 것만 상권 · 한국 날짜 · 메뉴로 묶는다.
+	 * 매장 × 메뉴의 최초 공개 시각이 since 이후인 것만 상권 · 한국 날짜 · 메뉴로 묶는다.
 	 * 상권은 이름순(같으면 slug순), 상권마다 최신 날짜 · 메뉴 이름순으로 20줄까지.
 	 */
 	List<AreaArrivals> findArrivals(Instant since) {
 		Map<String, AreaArrivals> areas = new LinkedHashMap<>();
 		jdbc.query("""
+				-- 공개 대상은 뷰에서 고르고, 날짜는 보존한 최초 시각 중 가장 늦은 값
 				with firsts as (
-				  select v.store_id, v.menu_id, min(v.published_at) as first_pub
-				  from public_store_menus v
-				  group by v.store_id, v.menu_id
+				  select sm.store_id, sm.menu_id,
+				         greatest(min(coalesce(sm.first_published_at, sm.published_at)),
+				                  max(s.first_published_at), max(m.first_published_at)) as first_pub
+				  from store_menus sm
+				  join stores s on s.id = sm.store_id
+				  join menus m on m.id = sm.menu_id
+				  where exists (select 1 from public_store_menus v
+				                where v.store_id = sm.store_id and v.menu_id = sm.menu_id)
+				  group by sm.store_id, sm.menu_id
 				), lines as (
 				  select a.slug, a.name as area_name, (f.first_pub at time zone 'Asia/Seoul')::date as day,
 				         m.slug as menu_slug, m.name as menu_name, count(distinct f.store_id) as store_count

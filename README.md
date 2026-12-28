@@ -107,7 +107,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/searches/unmatched` | 최근 30일 결과 0건 검색어(최대 100개) |
 | `GET /api/public/menus[?status=]` | 공개 메뉴 목록 |
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
-| `GET /api/public/home` | 홈: 새로 뜨는 메뉴(30일, 최대 10개), 상권별 새로 들어온 메뉴 타임라인(30일, 상권마다 20줄), 추적 중인 메뉴 |
+| `GET /api/public/home` | 홈: 새로 뜨는 메뉴(30일, 최대 10개), 상권별 새로 들어온 메뉴 타임라인(30일, 상권마다 20줄), 추적 중인 메뉴. 우리 동네에 새로 들어온 디저트는 매장 × 메뉴의 최초 공개(판매 줄 최초 등재·매장 최초 공개·메뉴 최초 공개 중 가장 늦은 값) 기준이며 숨김 해제·판매 재개·재공개·재유행은 신규로 치지 않는다 |
 | `GET /api/public/menus/{slug}/places` | 메뉴의 공개 판매처 목록, 상권별 판매처 수, 체인 안내 |
 | `GET /api/public/areas/{areaSlug}/menus/{menuSlug}` | 상권 × 메뉴 판매처 목록. 없는 상권은 404 `AREA_NOT_FOUND`, 없거나 공개 페이지가 없는 메뉴는 404 `MENU_NOT_FOUND` |
 | `GET /api/public/search?q=` | 메뉴 검색(정규화 2~30자, 결과 최대 20개). 검색어 기록은 시간당 2,000건까지 |

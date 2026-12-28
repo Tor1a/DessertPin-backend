@@ -6,6 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.Signals;
 import com.dessertpin.support.IntegrationTest;
+import com.dessertpin.support.MutableClock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,9 +24,37 @@ class MenuServiceTest extends IntegrationTest {
 	@Autowired
 	JdbcTemplate jdbc;
 
+	@Autowired
+	MutableClock clock;
+
 	@BeforeEach
 	void 메뉴를_비운다() {
 		DbCleaner.clean(jdbc);
+		clock.reset();
+	}
+
+	@AfterEach
+	void 시계를_되돌린다() {
+		clock.reset();
+	}
+
+	@Test
+	void 최초_공개_시각은_처음_유행으로_올린_시각이고_다시_유행해도_그대로다() {
+		Instant promotedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		clock.set(promotedAt);
+		Menu m = service.create("두쫀쿠", "dujjonku");
+		assertThat(m.getFirstPublishedAt()).isNull();
+		Signals.qualify(jdbc, m.getId());
+		assertThat(service.changeStatus(m.getId(), MenuStatus.TRENDING).getFirstPublishedAt()).isEqualTo(promotedAt);
+
+		clock.advance(Duration.ofDays(10));
+		service.changeStatus(m.getId(), MenuStatus.FADING);
+		clock.advance(Duration.ofDays(10));
+		service.changeStatus(m.getId(), MenuStatus.TRENDING);
+
+		Menu again = service.findAll().get(0);
+		assertThat(again.getTrendingAt()).isEqualTo(promotedAt.plus(Duration.ofDays(20)));
+		assertThat(again.getFirstPublishedAt()).isEqualTo(promotedAt);
 	}
 
 	@Test

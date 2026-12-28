@@ -14,6 +14,7 @@ import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
 import com.dessertpin.support.RecordingPageRevalidator;
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -197,6 +198,37 @@ class SurveyServiceTest extends IntegrationTest {
 			assertThat(row().get("purchase_mode")).isEqualTo("WALK_IN");
 			assertThat(row().get("sale_note")).isEqualTo("원래");
 		}
+	}
+
+	Instant timeOf(String column) {
+		return ((Timestamp) row().get(column)).toInstant();
+	}
+
+	LocalDate firstSeenOn() {
+		return ((Date) row().get("first_seen_on")).toLocalDate();
+	}
+
+	@Test
+	void 새_판매처의_최초_공개_시각은_등재_시각이다() {
+		submit(visit(menu));
+		assertThat(timeOf("first_published_at")).isEqualTo(T0);
+		assertThat(timeOf("published_at")).isEqualTo(T0);
+		assertThat(firstSeenOn()).isEqualTo(LocalDate.of(2026, 12, 21));
+	}
+
+	@Test
+	void 판매를_재개해도_최초_공개_시각과_첫_확인일은_그대로다() {
+		submit(visit(menu));
+		clock.advance(Duration.ofMinutes(1));
+		submit(entry(menu, CheckResult.ENDED));
+		clock.advance(Duration.ofDays(10));
+		Instant revivedAt = clock.instant();
+
+		submit(visit(menu));
+
+		assertThat(timeOf("published_at")).isEqualTo(revivedAt);
+		assertThat(timeOf("first_published_at")).isEqualTo(T0);
+		assertThat(firstSeenOn()).isEqualTo(LocalDate.of(2026, 12, 21));
 	}
 
 	@Test

@@ -13,7 +13,10 @@ import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -185,6 +188,142 @@ class HomeApiTest extends IntegrationTest {
 		home().andExpect(jsonPath("$.arrivals.length()").value(0));
 	}
 
+	/** 시계를 고정하고 그 시각을 돌려준다. DB 시계와 조금 어긋나도 뷰에 나오도록 "오늘"은 1시간 전으로 둔다. */
+	private Instant fixClock() {
+		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		clock.set(now);
+		return now;
+	}
+
+	private static Instant daysBefore(Instant now, int days) {
+		return days == 0 ? now.minus(Duration.ofHours(1)) : now.minus(Duration.ofDays(days));
+	}
+
+	private static String koreanDate(Instant instant) {
+		return LocalDate.ofInstant(instant, ZoneId.of("Asia/Seoul")).toString();
+	}
+
+	private UUID line(UUID storeId, int menuId, String displayName, Instant firstPublishedAt, Instant publishedAt) {
+		UUID id = PublicFixtures.sell(jdbc, storeId, menuId, displayName, "0 days");
+		jdbc.update("update store_menus set first_published_at = ?, published_at = ? where id = ?",
+				utc(firstPublishedAt), utc(publishedAt), id);
+		return id;
+	}
+
+	private void storeFirstPublished(UUID storeId, Instant at) {
+		jdbc.update("update stores set first_published_at = ? where id = ?", utc(at), storeId);
+	}
+
+	private void menuFirstPublished(int menuId, Instant at) {
+		jdbc.update("update menus set first_published_at = ? where id = ?", utc(at), menuId);
+	}
+
+	private static OffsetDateTime utc(Instant instant) {
+		return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
+	}
+
+	private void assertNoArrivals() throws Exception {
+		home().andExpect(jsonPath("$.arrivals.length()").value(0));
+	}
+
+	private void assertSingleArrival(Instant at) throws Exception {
+		home().andExpect(jsonPath("$.arrivals.length()").value(1))
+				.andExpect(jsonPath("$.arrivals[0].entries.length()").value(1))
+				.andExpect(jsonPath("$.arrivals[0].entries[0].date").value(koreanDate(at)))
+				.andExpect(jsonPath("$.arrivals[0].entries[0].storeCount").value(1));
+	}
+
+	@Test
+	void 숨겼다가_해제한_판매처는_신규로_치지_않는다() throws Exception {
+		Instant now = fixClock();
+		UUID id = line(store("가", sinjung), menu("m", "머랭"), null, daysBefore(now, 40), daysBefore(now, 40));
+		jdbc.update("update store_menus set hidden_at = ?, hidden_reason = 'ADMIN' where id = ?",
+				utc(daysBefore(now, 3)), id);
+		jdbc.update("update store_menus set hidden_at = null, hidden_reason = null where id = ?", id);
+
+		assertNoArrivals();
+	}
+
+	@Test
+	void 판매를_재개해도_첫_등재가_30일_전이면_신규가_아니다() throws Exception {
+		Instant now = fixClock();
+		line(store("가", sinjung), menu("m", "머랭"), null, daysBefore(now, 40), daysBefore(now, 0));
+
+		assertNoArrivals();
+	}
+
+	@Test
+	void 판매를_재개한_판매처는_첫_등재일로_나온다() throws Exception {
+		Instant now = fixClock();
+		line(store("가", sinjung), menu("m", "머랭"), null, daysBefore(now, 5), daysBefore(now, 0));
+
+		assertSingleArrival(daysBefore(now, 5));
+	}
+
+	@Test
+	void 숨긴_줄도_매장과_메뉴의_최초_등재에_들어간다() throws Exception {
+		Instant now = fixClock();
+		UUID store = store("가", sinjung);
+		int m = menu("m", "머랭");
+		UUID old = line(store, m, null, daysBefore(now, 40), daysBefore(now, 40));
+		jdbc.update("update store_menus set hidden_at = ?, hidden_reason = 'ADMIN' where id = ?",
+				utc(daysBefore(now, 1)), old);
+		line(store, m, "딸기", daysBefore(now, 0), daysBefore(now, 0));
+
+		assertNoArrivals();
+	}
+
+	@Test
+	void 매장을_다시_공개해도_신규가_아니다() throws Exception {
+		Instant now = fixClock();
+		UUID store = store("가", sinjung);
+		storeFirstPublished(store, daysBefore(now, 100));
+		line(store, menu("m", "머랭"), null, daysBefore(now, 50), daysBefore(now, 50));
+		jdbc.update("update stores set is_published = false where id = ?", store);
+		jdbc.update("update stores set is_published = true where id = ?", store);
+
+		assertNoArrivals();
+	}
+
+	@Test
+	void 늦게_공개한_매장의_판매처는_매장_최초_공개일로_나온다() throws Exception {
+		Instant now = fixClock();
+		UUID store = store("가", sinjung);
+		storeFirstPublished(store, daysBefore(now, 2));
+		line(store, menu("m", "머랭"), null, daysBefore(now, 10), daysBefore(now, 10));
+
+		assertSingleArrival(daysBefore(now, 2));
+	}
+
+	@Test
+	void 후보_시절에_조사한_판매처는_메뉴를_처음_공개한_날로_나온다() throws Exception {
+		Instant now = fixClock();
+		int m = menu("m", "머랭");
+		menuFirstPublished(m, daysBefore(now, 1));
+		line(store("가", sinjung), m, null, daysBefore(now, 40), daysBefore(now, 40));
+
+		assertSingleArrival(daysBefore(now, 1));
+	}
+
+	@Test
+	void 메뉴가_다시_유행해도_신규가_아니다() throws Exception {
+		Instant now = fixClock();
+		int m = menu("m", "머랭");
+		menuFirstPublished(m, daysBefore(now, 100));
+		jdbc.update("update menus set trending_at = ? where id = ?", utc(daysBefore(now, 0)), m);
+		line(store("가", sinjung), m, null, daysBefore(now, 50), daysBefore(now, 50));
+
+		assertNoArrivals();
+	}
+
+	@Test
+	void 최초_등재_시각이_빈_판매처는_등재_시각으로_나온다() throws Exception {
+		Instant now = fixClock();
+		line(store("가", sinjung), menu("m", "머랭"), null, null, daysBefore(now, 3));
+
+		assertSingleArrival(daysBefore(now, 3));
+	}
+
 	@Test
 	void 비공개_매장과_숨긴_판매처는_빠진다() throws Exception {
 		int m = menu("m", "머랭");
@@ -202,7 +341,10 @@ class HomeApiTest extends IntegrationTest {
 		clock.set(Instant.parse("2026-12-21T03:00:00Z"));
 		int m = menu("m", "머랭");
 		UUID id = PublicFixtures.sell(jdbc, store("가", sinjung), m, null, "1 day");
-		jdbc.update("update store_menus set published_at = '2026-12-19T16:30:00Z' where id = ?", id);
+		jdbc.update("""
+				update store_menus set published_at = '2026-12-19T16:30:00Z', first_published_at = '2026-12-19T16:30:00Z'
+				where id = ?
+				""", id);
 		assertThat(LocalDate.ofInstant(Instant.parse("2026-12-19T16:30:00Z"), ZoneId.of("Asia/Seoul")))
 				.hasToString("2026-12-20");
 

@@ -42,6 +42,9 @@ public class Menu {
 	@Column(name = "trending_at")
 	private Instant trendingAt;
 
+	@Column(name = "first_published_at")
+	private Instant firstPublishedAt;
+
 	@Column(name = "first_signal_at")
 	private Instant firstSignalAt;
 
@@ -64,6 +67,9 @@ public class Menu {
 		}
 		this.status = next;
 		this.statusChangedAt = now;
+		if (firstPublishedAt == null && next.hasPublicPage()) {
+			firstPublishedAt = now;
+		}
 		if (next == MenuStatus.TRENDING) {
 			this.trendingAt = now;
 		}
