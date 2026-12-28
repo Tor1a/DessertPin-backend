@@ -80,7 +80,11 @@ public class MenuPhotoService {
 		return menus.findById(menuId).orElseThrow(() -> new MenuNotFoundException(menuId));
 	}
 
+	/** 공개 페이지가 없는 후보 메뉴는 다시 만들 화면이 없다. */
 	private void revalidate(Menu menu) {
+		if (!menu.getStatus().hasPublicPage()) {
+			return;
+		}
 		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));
 	}
 

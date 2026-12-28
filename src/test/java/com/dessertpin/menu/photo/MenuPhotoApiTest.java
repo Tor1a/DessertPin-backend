@@ -191,7 +191,7 @@ class MenuPhotoApiTest extends IntegrationTest {
 		int id = menu("CANDIDATE");
 		String url = uploadedUrl(id, png(100, 1));
 		mvc.perform(get(url)).andExpect(status().isNotFound());
-		assertThat(revalidator.calls()).allSatisfy(paths -> assertThat(paths).containsExactly("/"));
+		assertThat(revalidator.calls()).isEmpty();
 	}
 
 	@Test
