@@ -41,17 +41,21 @@ public class MenuCheck {
 	@Column(name = "source_url", updatable = false)
 	private String sourceUrl;
 
+	@Column(name = "new_launch", nullable = false, updatable = false)
+	private boolean newLaunch;
+
 	@Column(name = "checked_at", nullable = false, updatable = false)
 	private Instant checkedAt;
 
 	public static MenuCheck record(UUID sessionId, UUID storeId, Integer menuId, CheckResult result,
-			String sourceUrl, Instant now) {
+			String sourceUrl, boolean newLaunch, Instant now) {
 		MenuCheck c = new MenuCheck();
 		c.checkSessionId = sessionId;
 		c.storeId = storeId;
 		c.menuId = menuId;
 		c.result = result;
 		c.sourceUrl = sourceUrl;
+		c.newLaunch = newLaunch;
 		c.checkedAt = now;
 		return c;
 	}

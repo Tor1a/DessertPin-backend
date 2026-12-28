@@ -97,7 +97,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등). 조사 주기 말고 공개 화면에 영향을 주는 값이 실제로 바뀌면 재생성 요청 |
 | `DELETE /api/admin/stores/{id}` | 한 번도 공개하지 않은 매장만 삭제(조사 기록·판매 관계·상권 연결 포함). 공개했거나 공개한 적이 있으면 409 `STORE_NOT_DELETABLE` |
 | `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
-| `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지) |
+| `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지). 항목의 `newLaunch`는 그 매장에 판매 기록이 없는 메뉴를 처음 등재하는 `FOUND`에만 쓸 수 있고 그 밖에는 400. 응답의 `supplySignals`는 새로 남긴 공급 신호 수 |
 | `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |
 | `GET /api/admin/discoveries` | 새로 발견된 후보 목록(최근 7일 건수 내림차순)과 마지막 실행 기록, 실행 중 여부 |
 | `POST /api/admin/discoveries/run` | 후보 발견을 지금 실행(202). 이미 실행 중이면 409 `DISCOVERY_ALREADY_RUNNING` |
@@ -117,6 +117,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 ## 신호 판정
 
 - 판정 결과는 신호마다 인정(`COUNTED`)·만료(`EXPIRED`)·중복(`DUPLICATE`) 중 하나다. 만료·중복 신호는 지우지 않고 판정에서만 뺀다.
+- 조사에서 신규 출시를 확인하면 출처가 `store:{매장 id}`인 공급 신호를 만든다(메뉴마다 매장당 한 번). 점주 제출의 링크는 신호에 옮기지 않는다.
 - 유효기간은 관찰 시각부터 공급 60일, 그 밖(외부 수요·내부 수요·관측)은 30일이며, 그 시각이 되면 만료다.
 - 식별값: 공급·관측은 출처(앞의 `@`를 떼고 대소문자 무시)와 근거 게시물 주소(`www.`·`m.`, 추적 쿼리, 끝의 `/` 등 표기 차이 무시) 중 하나라도 같으면 같은 근거다. 수요는 종류·출처·관찰일(한국 시간)이 모두 같으면 같은 근거다.
 - 식별값이 겹치면 먼저 관찰된 것이 원본이고 나머지는 중복이다. 원본이 만료돼도 중복이 그 자리를 이어받지 않는다.

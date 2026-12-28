@@ -1,0 +1,1 @@
+ALTER TABLE menu_checks ADD COLUMN new_launch BOOLEAN NOT NULL DEFAULT false;

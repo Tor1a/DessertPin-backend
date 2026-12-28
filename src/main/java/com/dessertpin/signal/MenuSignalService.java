@@ -4,6 +4,7 @@ import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.signal.dto.CreateSignalRequest;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -24,6 +25,7 @@ public class MenuSignalService {
 	private final MenuRepository menus;
 	private final JdbcTemplate jdbc;
 	private final Clock clock;
+	private final EntityManager entityManager;
 
 	/** 같은 근거의 신호가 이미 있으면 DuplicateSignalException. */
 	@Transactional
@@ -85,12 +87,19 @@ public class MenuSignalService {
 		refreshFirstSignalAt(menu);
 	}
 
-	/** 같은 메뉴의 신호 저장·삭제를 한 줄로 세운다. 잠근 뒤에 읽어야 앞선 트랜잭션의 결과가 보인다. */
+	/**
+	 * 같은 메뉴의 신호 저장·삭제를 한 줄로 세운다. 잠근 뒤에 읽어야 앞선 트랜잭션의 결과가 보인다.
+	 * 조사 저장은 메뉴를 참조하는 행을 먼저 넣어 외래 키의 key share 잠금을 쥔 채 여기에 온다.
+	 * for update는 그 잠금과 충돌해 동시 조사끼리 교착하므로 for no key update로 잠근다.
+	 */
 	private Menu lockMenu(Integer menuId) {
-		if (jdbc.queryForList("select id from menus where id = ? for update", Integer.class, menuId).isEmpty()) {
+		if (jdbc.queryForList("select id from menus where id = ? for no key update", Integer.class, menuId).isEmpty()) {
 			throw new MenuNotFoundException(menuId);
 		}
-		return menus.findById(menuId).orElseThrow(() -> new MenuNotFoundException(menuId));
+		Menu menu = menus.findById(menuId).orElseThrow(() -> new MenuNotFoundException(menuId));
+		// 호출한 쪽에서 잠금 전에 읽어 둔 값이 남아 있으면, 저장할 때 그사이의 변경을 되돌리게 된다.
+		entityManager.refresh(menu);
+		return menu;
 	}
 
 	private void refreshFirstSignalAt(Menu menu) {

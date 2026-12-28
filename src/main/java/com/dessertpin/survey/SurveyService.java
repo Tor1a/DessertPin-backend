@@ -5,6 +5,9 @@ import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.revalidate.PublicContentChangedEvent;
 import com.dessertpin.revalidate.PublicPaths;
+import com.dessertpin.signal.MenuSignalService;
+import com.dessertpin.signal.SignalType;
+import com.dessertpin.signal.dto.CreateSignalRequest;
 import com.dessertpin.store.Store;
 import com.dessertpin.store.StoreNotFoundException;
 import com.dessertpin.store.StoreRepository;
@@ -13,9 +16,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -33,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class SurveyService {
 
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+	/** CreateSignalRequest의 메모 길이 제한. 서비스끼리의 호출에는 검증이 돌지 않아 직접 맞춘다. */
+	private static final int MAX_NOTE = 500;
 
 	private final StoreRepository stores;
 	private final MenuRepository menus;
@@ -41,6 +48,7 @@ public class SurveyService {
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 	private final PublicPaths publicPaths;
+	private final MenuSignalService signalService;
 
 	/** 매장 한 곳의 조사 한 번을 저장한다. 하나라도 거부되면 아무것도 저장하지 않는다. */
 	@Transactional
@@ -54,7 +62,7 @@ public class SurveyService {
 		List<UUID> recordedStores = checks.findStoreIdsBySessionId(sessionId);
 		if (!recordedStores.isEmpty()) {
 			if (recordedStores.stream().allMatch(storeId::equals)) {
-				return new SurveyOutcome(true, 0);
+				return new SurveyOutcome(true, 0, 0);
 			}
 			throw new CheckSessionConflictException(sessionId);
 		}
@@ -73,17 +81,22 @@ public class SurveyService {
 			Menu menu = menuById.get(entry.menuId());
 			String url = normalizeUrl(entry.sourceUrl());
 			Optional<StoreMenu> base = storeMenus.findByStoreIdAndMenuIdAndDisplayNameIsNull(storeId, menu.getId());
+			// 등재하기 전에 본다. 표시 이름이 있는 줄만 있어도 새 출시가 아니다.
+			if (isNewLaunch(entry) && storeMenus.existsByStoreIdAndMenuId(storeId, menu.getId())) {
+				throw new InvalidSurveyException("이미 판매 기록이 있는 메뉴는 신규 출시로 표시할 수 없습니다: " + menu.getId());
+			}
 			// 직전 판정은 이전 조사에서만 찾는다. 이 조사의 기록은 아래에서 맨 마지막에 넣는다.
 			if (apply(storeId, entry, url, base, now, today)) {
 				changed.add(menu);
 			}
-			records.add(MenuCheck.record(sessionId, storeId, menu.getId(), entry.result(), url, now));
+			records.add(MenuCheck.record(sessionId, storeId, menu.getId(), entry.result(), url, isNewLaunch(entry), now));
 		}
 
 		checks.saveAll(records);
+		int supplySignals = addSupplySignals(store, entries, now);
 		store.markChecked(now);
 		publish(changed);
-		return new SurveyOutcome(false, records.size());
+		return new SurveyOutcome(false, records.size(), supplySignals);
 	}
 
 	private Map<Integer, Menu> validateEntries(List<CheckEntry> entries) {
@@ -98,6 +111,9 @@ public class SurveyService {
 			if (!seen.add(e.menuId())) {
 				throw new InvalidSurveyException("같은 메뉴가 두 번 들어 있습니다: " + e.menuId());
 			}
+			if (isNewLaunch(e) && e.result() != CheckResult.FOUND) {
+				throw new InvalidSurveyException("신규 출시는 판매 확인에만 표시할 수 있습니다: " + e.menuId());
+			}
 			normalizeUrl(e.sourceUrl());
 		}
 		Map<Integer, Menu> found = menus.findAllById(seen).stream()
@@ -109,6 +125,50 @@ public class SurveyService {
 			}
 		}
 		return found;
+	}
+
+	private static boolean isNewLaunch(CheckEntry entry) {
+		return Boolean.TRUE.equals(entry.newLaunch());
+	}
+
+	/** 새로 남긴 공급 신호 수를 돌려준다. 같은 매장의 신호가 이미 있는 메뉴는 건너뛴다. */
+	private int addSupplySignals(Store store, List<CheckEntry> entries, Instant now) {
+		// 신호를 남길 때 메뉴 행을 잠근다. 동시에 들어온 조사끼리 교착하지 않도록 언제나 메뉴 id 순으로 잠근다.
+		List<CheckEntry> launches = entries.stream()
+				.filter(SurveyService::isNewLaunch)
+				.sorted(Comparator.comparing(CheckEntry::menuId))
+				.toList();
+		int added = 0;
+		for (CheckEntry entry : launches) {
+			if (signalService.addIfAbsent(entry.menuId(), supplySignal(store, entry, now)).isPresent()) {
+				added++;
+			}
+		}
+		return added;
+	}
+
+	private CreateSignalRequest supplySignal(Store store, CheckEntry entry, Instant now) {
+		SourceType source = entry.sourceType();
+		// 점주가 보낸 링크는 공개 근거가 아니므로 옮기지 않는다.
+		String evidenceUrl = source == SourceType.OWNER_SUBMISSION ? null : normalizeUrl(entry.sourceUrl());
+		Instant observedAt = source == SourceType.PUBLIC_POST ? entry.sourcePublishedAt() : now;
+		return new CreateSignalRequest(SignalType.SUPPLY, supplySourceKey(store.getId()), evidenceUrl,
+				supplyNote(store.getName(), source), observedAt);
+	}
+
+	static String supplySourceKey(UUID storeId) {
+		return "store:" + storeId.toString().toLowerCase(Locale.ROOT);
+	}
+
+	private static String supplyNote(String storeName, SourceType source) {
+		String head = "조사에서 신규 출시 확인 · ";
+		String tail = " · " + switch (source) {
+			case PUBLIC_POST -> "공개 게시물";
+			case OWNER_SUBMISSION -> "점주 제출";
+			case VISIT -> "방문 확인";
+		};
+		int room = MAX_NOTE - head.length() - tail.length();
+		return head + (storeName.length() > room ? storeName.substring(0, room) : storeName) + tail;
 	}
 
 	/** 판매 관계를 만들거나 바꿨으면 true. */
