@@ -173,7 +173,7 @@ class MenuTrendApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void 공개_API에는_검색_추이가_없다() throws Exception {
+	void 공개_API에는_검색_추이_원자료가_없다() throws Exception {
 		int id = menu("두쫀쿠", "dujjonku");
 		stub.willReturn(risingSeries());
 		refresh(id).andExpect(status().isOk());
@@ -185,10 +185,10 @@ class MenuTrendApiTest extends IntegrationTest {
 				.getContentAsString();
 		assertThat(list).contains("두쫀쿠");
 		assertThat(one).contains("두쫀쿠");
-		for (String json : List.of(list, one)) {
-			assertThat(jsonKeys(new tools.jackson.databind.json.JsonMapper().readTree(json)))
-					.doesNotContain("trend", "riseRatio", "weeklyAverages");
-		}
+		var mapper = new tools.jackson.databind.json.JsonMapper();
+		assertThat(jsonKeys(mapper.readTree(list))).doesNotContain("trend", "riseRatio", "weeklyAverages");
+		// 단건의 유행 근거는 최근·직전 평균과 배수까지만 싣고, 주간 값·검색어는 싣지 않는다.
+		assertThat(jsonKeys(mapper.readTree(one))).doesNotContain("trend", "weeklyAverages", "keywords");
 	}
 
 	@Test

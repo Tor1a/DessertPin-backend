@@ -24,7 +24,7 @@ public class MenuPhotoService {
 	public static final int MAX_BYTES = 2 * 1024 * 1024;
 	private static final int MAX_CREDIT = 40;
 
-	/** 관리자에게 보여주는 사진 주소와 출처. */
+	/** 응답에 싣는 사진 주소와 출처. */
 	public record PhotoView(String url, String credit) {
 	}
 

@@ -189,11 +189,15 @@ public class MenuService {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
 				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), currentStatusReason(menu).orElse(null),
-				photos.findMeta(id)
-						.map(p -> new MenuPhotoService.PhotoView(MenuPhotoService.publicUrl(menu.getSlug(), p.sha256()),
-								p.credit()))
-						.orElse(null),
+				currentPhoto(menu).orElse(null),
 				Instant.now(clock));
+	}
+
+	/** 사진 바이트는 읽지 않고 주소와 출처만 만든다. */
+	public Optional<MenuPhotoService.PhotoView> currentPhoto(Menu menu) {
+		return photos.findMeta(menu.getId())
+				.map(p -> new MenuPhotoService.PhotoView(MenuPhotoService.publicUrl(menu.getSlug(), p.sha256()),
+						p.credit()));
 	}
 
 	public List<Menu> findAll() {
