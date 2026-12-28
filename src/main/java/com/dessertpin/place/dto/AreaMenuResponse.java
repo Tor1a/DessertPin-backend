@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.List;
 
 public record AreaMenuResponse(AreaInfo area, MenuInfo menu, List<PublicStore> stores, List<ChainNote> chainNotes,
-		Nearest nearest) {
+		Nearest nearest, List<AreaCount> otherAreas) {
 
 	public record AreaInfo(String slug, String name, double centerLat, double centerLng) {
 	}
