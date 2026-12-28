@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** 조사 표: 열(메뉴) x 행(매장). 메뉴 id를 문자열 키로 쓰는 results는 조사한 적 있는 메뉴만 담는다. */
-public record SurveyResponse(List<MenuColumn> menus, List<StoreRow> stores) {
+public record SurveyResponse(List<MenuColumn> menus, List<StoreRow> stores, SurveyCounts counts) {
 
 	public record MenuColumn(int id, String name, String status) {
 	}

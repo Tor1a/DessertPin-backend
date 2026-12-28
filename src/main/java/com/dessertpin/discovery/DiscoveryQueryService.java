@@ -39,17 +39,21 @@ public class DiscoveryQueryService {
 	private final DiscoveryProperties properties;
 	private final Clock clock;
 
-	public DiscoveryListResponse list() {
+	/** 새 후보 화면이 지금 보여주는 검토 대기 단어. 최근 7일 글이 많은 순이다. */
+	public List<DiscoveryListResponse.Item> pendingTerms() {
 		LocalDate today = LocalDate.now(clock.withZone(SEOUL));
-		List<DiscoveryListResponse.Item> items = jdbc.query(ITEMS_SQL, (rs, i) -> new DiscoveryListResponse.Item(
+		return jdbc.query(ITEMS_SQL, (rs, i) -> new DiscoveryListResponse.Item(
 				rs.getLong("id"), rs.getString("term"), rs.getInt("recent"), rs.getInt("previous"),
 				rs.getObject("first_seen_date", LocalDate.class), titles(rs.getArray("example_titles"))),
 				today, today, today, today, today, today, today, properties.minPosts());
+	}
+
+	public DiscoveryListResponse list() {
 		DiscoveryListResponse.LastRun last = runs.findFirstByOrderByIdDesc()
 				.map(r -> new DiscoveryListResponse.LastRun(r.getStartedAt(), r.getFinishedAt(), r.getPostsFetched(),
 						r.getNewPosts(), r.getTermsClassified(), r.getCollectStatus(), r.getClassifyStatus()))
 				.orElse(null);
-		return new DiscoveryListResponse(runner.isRunning(), properties.minPosts(), last, items);
+		return new DiscoveryListResponse(runner.isRunning(), properties.minPosts(), last, pendingTerms());
 	}
 
 	private static List<String> titles(Array array) throws SQLException {
