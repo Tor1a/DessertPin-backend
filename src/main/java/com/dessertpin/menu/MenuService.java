@@ -114,8 +114,9 @@ public class MenuService {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		if (menu.getStatus() == MenuStatus.CANDIDATE && next == MenuStatus.TRENDING) {
 			List<MenuSignal> all = signals.findAllByMenuId(id);
-			if (!PromotionRule.promotable(all)) {
-				throw new InsufficientSignalsException(PromotionRule.qualifiedTypes(all));
+			PromotionRule.Evaluation evaluation = PromotionRule.evaluate(all, Instant.now(clock));
+			if (!evaluation.promotable()) {
+				throw new InsufficientSignalsException(evaluation.qualifiedTypes());
 			}
 		}
 		menu.changeStatus(next, Instant.now(clock));
@@ -147,7 +148,7 @@ public class MenuService {
 	public AdminMenuDetailResponse detail(Integer id) {
 		Menu menu = repository.findById(id).orElseThrow(() -> new MenuNotFoundException(id));
 		return AdminMenuDetailResponse.of(menu, terms.findAllByMenuIdOrderByIdAsc(id),
-				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id));
+				signals.findAllByMenuIdOrderByObservedAtDescIdDesc(id), Instant.now(clock));
 	}
 
 	public List<Menu> findAll() {
