@@ -105,7 +105,7 @@ public class TrendService {
 		snapshots.saveAndFlush(snapshot);
 
 		boolean recorded = false;
-		Instant observedAt = e.recentStart().atStartOfDay(SEOUL).toInstant();
+		Instant observedAt = e.end().atStartOfDay(SEOUL).toInstant();
 		if (e.rising() && !recentlyRecorded(snapshot, observedAt)) {
 			// 같은 기간 신호가 이미 있어도 기록 시각은 남겨 28일 간격을 이어 간다.
 			recorded = signalService.addIfAbsent(menuId, new CreateSignalRequest(SignalType.EXTERNAL_DEMAND, key,
@@ -117,7 +117,7 @@ public class TrendService {
 	}
 
 	/**
-	 * 마지막 자동 신호의 관측 시작일과 새 신호의 관측 시작일이 28일 미만이면 중복으로 본다.
+	 * 마지막 자동 신호의 관찰 시각(급상승 판정일)과 새 신호의 관찰 시각이 28일 미만이면 중복으로 본다.
 	 * 신호 테이블이 아니라 스냅숏에 남긴 기록을 보므로 운영자가 신호를 지워도 다시 쌓이지 않는다.
 	 */
 	private static boolean recentlyRecorded(MenuTrendSnapshot snapshot, Instant newObservedAt) {
