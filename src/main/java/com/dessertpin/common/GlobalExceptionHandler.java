@@ -22,6 +22,7 @@ import com.dessertpin.menu.InvalidStatusTransitionException;
 import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.photo.InvalidPhotoException;
+import com.dessertpin.place.InvalidUpdatesRequestException;
 import com.dessertpin.report.InvalidReportException;
 import com.dessertpin.report.ReportDecisionException;
 import com.dessertpin.search.decision.SearchDecisionException;
@@ -135,6 +136,11 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(ReservedAreaSlugException.class)
 	ResponseEntity<ApiError> reservedAreaSlug(ReservedAreaSlugException e) {
+		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(InvalidUpdatesRequestException.class)
+	ResponseEntity<ApiError> invalidUpdatesRequest(InvalidUpdatesRequestException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
 	}
 

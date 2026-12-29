@@ -1,6 +1,7 @@
 package com.dessertpin.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -331,6 +333,74 @@ class UsageEventApiTest extends IntegrationTest {
 	void oversizedSlugIsRejected() throws Exception {
 		rejected(body("menuSlug", "a".repeat(101)));
 		rejected(body("type", "AREA_MENU_VIEW", "areaSlug", "a".repeat(101)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "FAVORITE_ADD", "FAVORITE_REMOVE" })
+	void favoriteAddStoredWithoutTarget(String type) throws Exception {
+		accepted(event(body("type", type, "areaSlug", "sinjung", "storeId", seller())));
+
+		assertThat(row()).containsEntry("event_type", type).containsEntry("menu_id", null)
+				.containsEntry("area_id", null).containsEntry("store_id", null)
+				.containsEntry("public_store_count", null);
+	}
+
+	@Test
+	void favoriteRemoveWithoutMenuSlug() throws Exception {
+		accepted(event(body("type", "FAVORITE_REMOVE", "menuSlug", null)));
+
+		assertThat(row()).containsEntry("event_type", "FAVORITE_REMOVE").containsEntry("menu_id", null);
+	}
+
+	/** 방문자 번호와 정확한 시각이 남으면 직전의 메뉴 열람 행과 이어 저장한 메뉴를 알 수 있다. */
+	@Test
+	void favoriteEventIsNotLinkedToVisitorOrExactTime() throws Exception {
+		clock.set(Instant.parse("2026-12-28T03:17:42.123Z"));
+
+		accepted(event(body("type", "FAVORITE_ADD")));
+
+		assertThat(row().get("visitor_id")).isNotNull().isNotEqualTo(visitor);
+		assertThat(jdbc.queryForObject("select created_at = ?::timestamptz from usage_events", Boolean.class,
+				"2026-12-28T03:00:00Z")).isTrue();
+	}
+
+	/** 저장된 행으로는 같은 방문자를 알 수 없으므로 중복을 거르지 않고 매번 센다. */
+	@Test
+	void everyFavoriteEventIsStoredWithItsOwnVisitorId() throws Exception {
+		accepted(event(body("type", "FAVORITE_ADD")));
+		accepted(event(body("type", "FAVORITE_ADD")));
+		accepted(event(body("type", "FAVORITE_REMOVE")));
+		accepted(event(body("type", "FAVORITE_REMOVE")));
+
+		assertThat(jdbc.queryForObject("select count(distinct visitor_id) from usage_events", Integer.class))
+				.isEqualTo(4);
+	}
+
+	@Test
+	void favoriteEventsCountTowardHourlyCap() {
+		UsageEventService capped = new UsageEventService(jdbc, clock, menus, areas, places, 2);
+		UsageEventRequest favorite = new UsageEventRequest(visitor, UsageEventType.FAVORITE_ADD, null, null, null,
+				null);
+
+		for (int i = 0; i < 3; i++) {
+			capped.record(favorite, false, BROWSER);
+		}
+
+		assertThat(count()).isEqualTo(2);
+	}
+
+	@Test
+	void menuViewStillRequiresMenuSlug() throws Exception {
+		rejected(body("menuSlug", null));
+		rejected(body("menuSlug", " "));
+	}
+
+	@Test
+	void databaseRequiresMenuForOtherTypes() {
+		assertThatThrownBy(() -> jdbc.update(
+				"insert into usage_events(visitor_id, event_type) values (?, 'MENU_VIEW')", visitor))
+				.isInstanceOf(DataIntegrityViolationException.class)
+				.hasMessageContaining("usage_events_menu_required");
 	}
 
 	@Test

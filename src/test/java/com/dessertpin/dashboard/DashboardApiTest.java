@@ -274,6 +274,16 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void favoriteEventsDoNotStartViewRecording() throws Exception {
+		jdbc.update("insert into usage_events(visitor_id, event_type, created_at) values (?, 'FAVORITE_ADD', ?)",
+				UUID.randomUUID(), NOW.minus(Duration.ofDays(1)).atOffset(ZoneOffset.UTC));
+
+		dashboard()
+				.andExpect(jsonPath("$.noStoreViews.recordingSince").value(nullValue()))
+				.andExpect(jsonPath("$.noStoreViews.top.length()").value(0));
+	}
+
+	@Test
 	void recordingSinceNullWhenNoEvents() throws Exception {
 		dashboard()
 				.andExpect(jsonPath("$.noStoreViews.recordingSince").value(nullValue()))
