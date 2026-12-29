@@ -8,7 +8,7 @@ import java.util.UUID;
 /** 관리자 홈의 오늘 할 일. */
 public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, Discoveries discoveries,
 		Searches searches, NoStoreViews noStoreViews, List<NearPromotion> nearPromotion,
-		List<RisingUnsurveyed> risingUnsurveyed) {
+		List<RisingUnsurveyed> risingUnsurveyed, Rechecks rechecks, Reports reports) {
 
 	public record Survey(int unchecked, int overdue, List<DueStore> top) {
 	}
@@ -29,6 +29,17 @@ public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, 
 	}
 
 	public record Discoveries(int pending) {
+	}
+
+	/** count는 남은 (매장, 메뉴) 재확인 수, top은 오래된 순. */
+	public record Rechecks(int count, List<Recheck> top) {
+	}
+
+	public record Recheck(UUID storeId, String storeName, String menuName, String kind, Instant requestedAt) {
+	}
+
+	/** pending은 검수를 기다리는 제보 묶음 수. */
+	public record Reports(int pending) {
 	}
 
 	public record Searches(int unmatched, int withCandidates) {

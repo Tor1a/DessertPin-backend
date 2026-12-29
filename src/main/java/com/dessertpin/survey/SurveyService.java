@@ -46,6 +46,7 @@ public class SurveyService {
 	private final StoreMenuRepository storeMenus;
 	private final MenuCheckRepository checks;
 	private final SurveyQueryRepository surveyQueries;
+	private final StoreRecheckRepository rechecks;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 	private final PublicPaths publicPaths;
@@ -94,6 +95,8 @@ public class SurveyService {
 		}
 
 		checks.saveAll(records);
+		// 결과가 무엇이든(판단 불가 포함) 이번에 저장한 메뉴의 재확인은 끝난다.
+		rechecks.clear(storeId, menuById.keySet());
 		int supplySignals = addSupplySignals(store, entries, now);
 		// 화면에 보인 메뉴가 아니라 저장 시점의 조사 대상 메뉴로 판정한다.
 		boolean fullSurvey = coversAllSurveyMenus(menuById.keySet());

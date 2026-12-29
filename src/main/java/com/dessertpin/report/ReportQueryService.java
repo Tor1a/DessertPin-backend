@@ -43,6 +43,11 @@ public class ReportQueryService {
 		return new AdminReportsResponse(pending, recent);
 	}
 
+	/** 검수를 기다리는 묶음 수. */
+	public int pendingGroupCount() {
+		return groups("r.status = 'PENDING'").size();
+	}
+
 	/** 방금 함께 처리한 제보들의 묶음. */
 	ReportGroup group(Collection<Long> ids) {
 		String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));

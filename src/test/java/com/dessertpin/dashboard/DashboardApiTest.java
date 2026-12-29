@@ -371,8 +371,65 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void dashboardRechecksTop5Oldest() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "meringue", "머랭", "TRENDING");
+		int archived = PublicFixtures.menu(jdbc, "old", "보관", "ARCHIVED");
+		// 등록 순서를 요청 순서와 반대로 둔다.
+		for (int hours = 1; hours <= 7; hours++) {
+			recheck(store("가게" + hours, "INDEPENDENT", null), menu, "ENDED", hours);
+		}
+		// 조사할 수 없는 매장과 보관한 메뉴는 조사 화면에 없으므로 세지 않는다.
+		UUID closed = store("폐업", "INDEPENDENT", null);
+		jdbc.update("update stores set status = 'CLOSED' where id = ?", closed);
+		recheck(closed, menu, "ENDED", 100);
+		recheck(store("체인", "CHAIN", null), menu, "ENDED", 100);
+		recheck(store("보관메뉴", "INDEPENDENT", null), archived, "ENDED", 100);
+
+		dashboard()
+				.andExpect(jsonPath("$.rechecks.count").value(7))
+				.andExpect(jsonPath("$.rechecks.top[*].storeName", contains("가게7", "가게6", "가게5", "가게4", "가게3")))
+				.andExpect(jsonPath("$.rechecks.top[0].storeId").isString())
+				.andExpect(jsonPath("$.rechecks.top[0].menuName").value("머랭"))
+				.andExpect(jsonPath("$.rechecks.top[0].kind").value("ENDED"))
+				.andExpect(jsonPath("$.rechecks.top[0].requestedAt").value("2026-12-27T20:00:00Z"));
+	}
+
+	@Test
+	void dashboardPendingGroupCount() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "meringue", "머랭", "TRENDING");
+		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		UUID store = store("가게", "INDEPENDENT", null);
+		report("ENDED", menu, store, null, null, "PENDING");
+		report("ENDED", menu, store, null, null, "PENDING");
+		report("NEW_STORE", menu, null, "새 가게", area, "PENDING");
+		report("NEW_STORE", menu, null, "새가게", area, "PENDING");
+		report("NEW_STORE", menu, null, "다른 가게", area, "PENDING");
+		report("NEW_STORE", menu, null, "처리됨", area, "REJECTED");
+
+		dashboard().andExpect(jsonPath("$.reports.pending").value(3));
+	}
+
+	@Test
+	void rechecksAndReportsEmptyWhenNone() throws Exception {
+		dashboard()
+				.andExpect(jsonPath("$.rechecks.count").value(0))
+				.andExpect(jsonPath("$.rechecks.top.length()").value(0))
+				.andExpect(jsonPath("$.reports.pending").value(0));
+	}
+
+	@Test
 	void 로그인_없이_401() throws Exception {
 		mvc.perform(get("/api/admin/dashboard")).andExpect(status().isUnauthorized());
+	}
+
+	private void recheck(UUID storeId, int menuId, String kind, int hoursAgo) {
+		jdbc.update("insert into store_rechecks(store_id, menu_id, requested_at, source_kind) values (?, ?, ?, ?)",
+				storeId, menuId, NOW.minus(Duration.ofHours(hoursAgo)).atOffset(ZoneOffset.UTC), kind);
+	}
+
+	private void report(String kind, int menuId, UUID storeId, String storeName, Integer areaId, String status) {
+		jdbc.update("insert into reports(kind, menu_id, store_id, store_name, area_id, visitor_id, status) "
+				+ "values (?, ?, ?, ?, ?, ?, ?)", kind, menuId, storeId, storeName, areaId, UUID.randomUUID(), status);
 	}
 
 	private int candidate(String slug, String name) {
