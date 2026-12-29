@@ -290,7 +290,6 @@ class PublicReportApiTest extends IntegrationTest {
 		accepted(report(named("Sweet Cafe 머랭")));
 		accepted(report(named(" sweetcafe머랭 ")));
 		accepted(report(named("SWEET\u3000CAFE\u00A0머랭")));
-		accepted(report(named("Sweet\u200BCafe 머랭")));
 		accepted(report(named("Ｓweet Cafe 머랭")));
 
 		assertThat(count()).isEqualTo(1);
@@ -337,6 +336,39 @@ class PublicReportApiTest extends IntegrationTest {
 				.header("X-Forwarded-For", "198.51.100.201"));
 
 		assertThat(count()).isEqualTo(11);
+	}
+
+	@Test
+	void forgedForwardedForEntriesShareOneLimit() throws Exception {
+		for (int i = 1; i <= 11; i++) {
+			accepted(report(body("visitorId", UUID.randomUUID()), "127.0.0.1")
+					.header("X-Forwarded-For", "192.0.2." + i + ", 198.51.100.210"));
+		}
+		assertThat(count()).isEqualTo(10);
+
+		// 프록시가 값을 새 헤더 줄로 덧붙여도 마지막 값을 쓴다.
+		accepted(report(body("visitorId", UUID.randomUUID()), "127.0.0.1")
+				.header("X-Forwarded-For", "192.0.2.99").header("X-Forwarded-For", "198.51.100.210"));
+		assertThat(count()).isEqualTo(10);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "\n", "\r", "\t", "\u0001", "\u007F", "\u0085", "\u200B", "\u200D", "\u202E", "\u2066",
+			"\uFEFF" })
+	void controlAndFormatCharactersAre400(String character) throws Exception {
+		rejected(named("새" + character + "가게"));
+		rejected(named("새 가게" + character));
+		rejected(body("note", "메모" + character + "입니다"));
+		rejected(body("evidenceUrl", "https://x.example/a" + character + "b"));
+		rejected(body("evidenceUrl", "https://x" + character + ".example"));
+		rejected(named("새 가게", "storeLink", "https://x.example/" + character));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "\u00A0", "\u3000", "\u2028" })
+	void unicodeSpaceInLinkIs400(String space) throws Exception {
+		rejected(body("evidenceUrl", "https://x.example/a" + space + "b"));
+		rejected(named("새 가게", "storeLink", "https://x.example/" + space));
 	}
 
 	@Test

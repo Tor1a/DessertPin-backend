@@ -25,7 +25,8 @@ CREATE TABLE reports (
   status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','ACCEPTED','REJECTED')),
   decided_at TIMESTAMPTZ,
   decision_reason VARCHAR(200),
-  linked_store_id UUID REFERENCES stores(id) ON DELETE SET NULL
+  linked_store_id UUID REFERENCES stores(id) ON DELETE SET NULL,
+  CHECK (store_id IS NOT NULL OR store_name IS NOT NULL)
 );
 CREATE INDEX idx_reports_pending ON reports(created_at) WHERE status = 'PENDING';
 CREATE INDEX idx_reports_visitor ON reports(visitor_id, created_at);
