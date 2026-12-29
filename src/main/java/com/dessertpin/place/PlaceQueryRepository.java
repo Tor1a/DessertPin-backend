@@ -8,6 +8,7 @@ import com.dessertpin.place.dto.HomeResponse.ArrivalEntry;
 import com.dessertpin.place.dto.HomeResponse.MenuRef;
 import com.dessertpin.place.dto.HomeResponse.NewlyTrending;
 import com.dessertpin.place.dto.StoreRef;
+import com.dessertpin.place.dto.UpdatesResponse.UpdateItem;
 import com.dessertpin.survey.PurchaseMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -32,6 +33,21 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 public class PlaceQueryRepository {
+
+	// 매장 × 메뉴의 최초 공개 시각. 홈 "새로 들어온 디저트"와 새 판매처 조회가 함께 쓴다. 뒤에 ")"를 이어 닫는다.
+	private static final String FIRSTS_CTE = """
+			-- 공개 대상은 뷰에서 고르고, 날짜는 보존한 최초 시각 중 가장 늦은 값
+			with firsts as (
+			  select sm.store_id, sm.menu_id,
+			         greatest(min(coalesce(sm.first_published_at, sm.published_at)),
+			                  max(s.first_published_at), max(m.first_published_at)) as first_pub
+			  from store_menus sm
+			  join stores s on s.id = sm.store_id
+			  join menus m on m.id = sm.menu_id
+			  where exists (select 1 from public_store_menus v
+			                where v.store_id = sm.store_id and v.menu_id = sm.menu_id)
+			  group by sm.store_id, sm.menu_id
+			""";
 
 	private final JdbcTemplate jdbc;
 
@@ -100,14 +116,13 @@ public class PlaceQueryRepository {
 		if (storeIds.isEmpty()) {
 			return areas;
 		}
-		String placeholders = String.join(",", Collections.nCopies(storeIds.size(), "?"));
 		jdbc.query("""
 				select sa.store_id, a.slug, a.name
 				from store_areas sa
 				join areas a on a.id = sa.area_id
 				where sa.store_id in (%s)
 				order by a.name collate "C", a.slug
-				""".formatted(placeholders), rs -> {
+				""".formatted(placeholders(storeIds.size())), rs -> {
 			areas.computeIfAbsent(rs.getObject("store_id", UUID.class), id -> new ArrayList<>())
 					.add(new AreaRef(rs.getString("slug"), rs.getString("name")));
 		}, storeIds.toArray());
@@ -148,18 +163,7 @@ public class PlaceQueryRepository {
 	 */
 	List<AreaArrivals> findArrivals(Instant since) {
 		Map<String, AreaArrivals> areas = new LinkedHashMap<>();
-		jdbc.query("""
-				-- 공개 대상은 뷰에서 고르고, 날짜는 보존한 최초 시각 중 가장 늦은 값
-				with firsts as (
-				  select sm.store_id, sm.menu_id,
-				         greatest(min(coalesce(sm.first_published_at, sm.published_at)),
-				                  max(s.first_published_at), max(m.first_published_at)) as first_pub
-				  from store_menus sm
-				  join stores s on s.id = sm.store_id
-				  join menus m on m.id = sm.menu_id
-				  where exists (select 1 from public_store_menus v
-				                where v.store_id = sm.store_id and v.menu_id = sm.menu_id)
-				  group by sm.store_id, sm.menu_id
+		jdbc.query(FIRSTS_CTE + """
 				), lines as (
 				  select a.slug, a.name as area_name, (f.first_pub at time zone 'Asia/Seoul')::date as day,
 				         m.slug as menu_slug, m.name as menu_name, count(distinct f.store_id) as store_count
@@ -185,6 +189,50 @@ public class PlaceQueryRepository {
 							rs.getString("menu_name"), rs.getInt("store_count")));
 		}, since.atOffset(ZoneOffset.UTC));
 		return List.copyOf(areas.values());
+	}
+
+	/**
+	 * 최초 공개 시각이 since 이후인 매장 × 메뉴를 상권 × 메뉴로 묶는다. 최신순(같으면 상권·메뉴 이름순) 20줄까지.
+	 * total은 줄 제한과 무관한 서로 다른 매장 × 메뉴 수다. menuSlugs가 비면 모든 메뉴를 본다.
+	 */
+	Updates findUpdates(List<String> areaSlugs, List<String> menuSlugs, Instant since) {
+		String menuFilter = menuSlugs.isEmpty() ? "" : "and m.slug in (%s)".formatted(placeholders(menuSlugs.size()));
+		List<Object> args = new ArrayList<>();
+		args.add(since.atOffset(ZoneOffset.UTC));
+		args.addAll(areaSlugs);
+		args.addAll(menuSlugs);
+		List<UpdateItem> items = new ArrayList<>();
+		int[] total = {0};
+		jdbc.query(FIRSTS_CTE + """
+				), hits as (
+				  select f.store_id, f.menu_id, f.first_pub, a.slug as area_slug, a.name as area_name,
+				         m.slug as menu_slug, m.name as menu_name
+				  from firsts f
+				  join store_areas sa on sa.store_id = f.store_id
+				  join areas a on a.id = sa.area_id
+				  join menus m on m.id = f.menu_id
+				  where f.first_pub >= ? and a.slug in (%s) %s
+				)
+				select area_slug, area_name, menu_slug, menu_name, count(distinct store_id) as store_count,
+				       max(first_pub) as latest_at,
+				       (select count(distinct (store_id, menu_id)) from hits) as total
+				from hits
+				group by area_slug, area_name, menu_slug, menu_name
+				order by latest_at desc, area_name collate "C", area_slug, menu_name collate "C"
+				limit 20
+				""".formatted(placeholders(areaSlugs.size()), menuFilter), rs -> {
+			total[0] = rs.getInt("total");
+			items.add(new UpdateItem(rs.getString("area_slug"), rs.getString("area_name"), rs.getString("menu_slug"),
+					rs.getString("menu_name"), rs.getInt("store_count"), instant(rs, "latest_at")));
+		}, args.toArray());
+		return new Updates(items, total[0]);
+	}
+
+	record Updates(List<UpdateItem> items, int total) {
+	}
+
+	private static String placeholders(int count) {
+		return String.join(",", Collections.nCopies(count, "?"));
 	}
 
 	private static Instant instant(ResultSet rs, String column) throws SQLException {

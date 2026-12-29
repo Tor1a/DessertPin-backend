@@ -14,15 +14,18 @@ import com.dessertpin.place.dto.AreaMenuResponse.MenuInfo;
 import com.dessertpin.place.dto.AreaMenuResponse.Nearest;
 import com.dessertpin.place.dto.AreaRef;
 import com.dessertpin.place.dto.HomeResponse;
+import com.dessertpin.place.dto.HomeResponse.MenuRef;
 import com.dessertpin.place.dto.MenuPlacesResponse;
 import com.dessertpin.place.dto.Offering;
 import com.dessertpin.place.dto.PublicStore;
 import com.dessertpin.place.dto.StoreRef;
+import com.dessertpin.place.dto.UpdatesResponse;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -50,6 +53,56 @@ public class PlaceService {
 		Instant since = Instant.now(clock).minus(30, ChronoUnit.DAYS);
 		return new HomeResponse(repository.findNewlyTrending(since), repository.findArrivals(since),
 				repository.findTrendingMenus());
+	}
+
+	/** areas와 menus는 쉼표로 구분한 slug 목록이다. since는 90일 전부터 지금까지로 자른다. */
+	public UpdatesResponse updates(String areas, String menuList, Instant since) {
+		List<String> areaSlugs = slugs(areas, 5);
+		List<String> menuSlugs = slugs(menuList, 20);
+		if (areaSlugs.isEmpty()) {
+			throw new InvalidUpdatesRequestException();
+		}
+		List<AreaRef> publicAreas = areaSlugs.stream()
+				.flatMap(slug -> areaRepository.findBySlug(slug).stream())
+				.map(a -> new AreaRef(a.getSlug(), a.getName()))
+				.toList();
+		List<MenuRef> publicMenus = menuSlugs.stream()
+				.flatMap(slug -> menus.findPublicBySlug(slug).stream())
+				.map(m -> new MenuRef(m.getSlug(), m.getName()))
+				.toList();
+		Instant from = since == null ? null : clamp(since);
+		// 요청한 메뉴가 모두 내려갔으면 "모든 메뉴"로 넓히지 않는다.
+		if (from == null || publicAreas.isEmpty() || (!menuSlugs.isEmpty() && publicMenus.isEmpty())) {
+			return new UpdatesResponse(publicAreas, publicMenus, from, List.of(), 0);
+		}
+		var found = repository.findUpdates(publicAreas.stream().map(AreaRef::slug).toList(),
+				publicMenus.stream().map(MenuRef::slug).toList(), from);
+		return new UpdatesResponse(publicAreas, publicMenus, from, found.items(), found.total());
+	}
+
+	private Instant clamp(Instant since) {
+		Instant now = Instant.now(clock);
+		Instant oldest = now.minus(90, ChronoUnit.DAYS);
+		if (since.isBefore(oldest)) {
+			return oldest;
+		}
+		return since.isAfter(now) ? now : since;
+	}
+
+	/** 공백을 없애고 빈 값과 중복을 뺀다. 개수가 max를 넘거나 100자를 넘는 값이 있으면 400. */
+	private static List<String> slugs(String value, int max) {
+		if (value == null) {
+			return List.of();
+		}
+		List<String> slugs = Arrays.stream(value.split(","))
+				.map(String::strip)
+				.filter(s -> !s.isEmpty())
+				.distinct()
+				.toList();
+		if (slugs.size() > max || slugs.stream().anyMatch(s -> s.length() > 100)) {
+			throw new InvalidUpdatesRequestException();
+		}
+		return slugs;
 	}
 
 	public List<AreaRef> areas() {
