@@ -1,6 +1,7 @@
 package com.dessertpin.signal;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,6 +13,8 @@ public interface MenuSignalRepository extends JpaRepository<MenuSignal, Long> {
 	List<MenuSignal> findAllByMenuIdOrderByObservedAtDescIdDesc(Integer menuId);
 
 	List<MenuSignal> findAllByMenuId(Integer menuId);
+
+	List<MenuSignal> findAllByMenuIdIn(Collection<Integer> menuIds);
 
 	Optional<MenuSignal> findByIdAndMenuId(Long id, Integer menuId);
 

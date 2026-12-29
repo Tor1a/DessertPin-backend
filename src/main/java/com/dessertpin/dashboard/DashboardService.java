@@ -3,11 +3,13 @@ package com.dessertpin.dashboard;
 import com.dessertpin.discovery.DiscoveryQueryService;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuRepository;
+import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuStatus;
+import com.dessertpin.report.ReportQueryService;
 import com.dessertpin.search.SearchService;
 import com.dessertpin.search.dto.UnmatchedSearch;
-import com.dessertpin.signal.MenuSignalRepository;
-import com.dessertpin.signal.PromotionRule;
+import com.dessertpin.signal.SignalProgress;
+import com.dessertpin.survey.StoreRecheckRepository;
 import com.dessertpin.survey.SurveyDue;
 import com.dessertpin.survey.SurveyQueryService;
 import com.dessertpin.survey.dto.SurveyCounts;
@@ -18,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -30,21 +33,30 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
 	private static final int TOP_STORES = 5;
+	private static final int TOP_RECHECKS = 5;
 	private static final int TOP_NO_STORE_VIEWS = 5;
+	private static final int TOP_NEAR_PROMOTION = 5;
+	private static final int TOP_RISING_UNSURVEYED = 5;
+	private static final Duration TREND_FRESHNESS = Duration.ofDays(7);
 	private static final Duration NO_STORE_VIEW_WINDOW = Duration.ofDays(7);
 
 	private final SurveyQueryService surveys;
 	private final MenuRepository menus;
-	private final MenuSignalRepository signals;
+	private final MenuService menuService;
 	private final DiscoveryQueryService discoveries;
 	private final SearchService searches;
 	private final Clock clock;
 	private final JdbcTemplate jdbc;
+	private final StoreRecheckRepository rechecks;
+	private final ReportQueryService reports;
 
 	public DashboardResponse dashboard() {
-		return new DashboardResponse(survey(), promotable(),
+		List<Menu> candidates = menus.findAllByStatusInOrderByIdAsc(List.of(MenuStatus.CANDIDATE));
+		Map<Integer, SignalProgress> progress = menuService.candidateProgress(candidates);
+		return new DashboardResponse(survey(), promotable(candidates, progress),
 				new DashboardResponse.Discoveries(discoveries.pendingTerms().size()), unmatched(),
-				noStoreViews());
+				noStoreViews(), nearPromotion(candidates, progress), risingUnsurveyed(), rechecks(),
+				new DashboardResponse.Reports(reports.pendingGroupCount()));
 	}
 
 	private DashboardResponse.Survey survey() {
@@ -58,13 +70,59 @@ public class DashboardService {
 		return new DashboardResponse.Survey(counts.unchecked(), counts.overdue(), top);
 	}
 
-	private List<DashboardResponse.PromotableMenu> promotable() {
-		Instant now = clock.instant();
-		return menus.findAllByStatusInOrderByIdAsc(List.of(MenuStatus.CANDIDATE)).stream()
-				.filter(m -> PromotionRule.evaluate(signals.findAllByMenuId(m.getId()), now).promotable())
+	private DashboardResponse.Rechecks rechecks() {
+		List<StoreRecheckRepository.Recheck> open = rechecks.findOpen();
+		List<DashboardResponse.Recheck> top = open.stream()
+				.limit(TOP_RECHECKS)
+				.map(r -> new DashboardResponse.Recheck(r.storeId(), r.storeName(), r.menuName(), r.kind(),
+						r.requestedAt()))
+				.toList();
+		return new DashboardResponse.Rechecks(open.size(), top);
+	}
+
+	private List<DashboardResponse.PromotableMenu> promotable(List<Menu> candidates,
+			Map<Integer, SignalProgress> progress) {
+		return candidates.stream()
+				.filter(m -> progress.get(m.getId()).promotable())
 				.sorted(Comparator.comparing(Menu::getName))
 				.map(m -> new DashboardResponse.PromotableMenu(m.getId(), m.getName()))
 				.toList();
+	}
+
+	private List<DashboardResponse.NearPromotion> nearPromotion(List<Menu> candidates,
+			Map<Integer, SignalProgress> progress) {
+		return candidates.stream()
+				.filter(m -> progress.get(m.getId()).nearPromotion())
+				.map(m -> new DashboardResponse.NearPromotion(m.getId(), m.getName(), progress.get(m.getId()),
+						progress.get(m.getId()).earliestExpiry()))
+				.sorted(Comparator.comparing(DashboardResponse.NearPromotion::earliestExpiry))
+				.limit(TOP_NEAR_PROMOTION)
+				.toList();
+	}
+
+	/** 메뉴의 가장 최근 스냅숏이 급상승인데, 판단 불가가 아닌 조사 기록을 가진 영업 중 개인 매장이 없는 메뉴. */
+	private List<DashboardResponse.RisingUnsurveyed> risingUnsurveyed() {
+		return jdbc.query("""
+				with latest as (
+				  select distinct on (menu_id) menu_id, is_rising, rise_ratio, fetched_at
+				  from menu_trend_snapshots
+				  order by menu_id, fetched_at desc, source
+				)
+				select m.id, m.name, t.rise_ratio, t.fetched_at
+				from latest t
+				join menus m on m.id = t.menu_id
+				where t.is_rising and t.fetched_at >= ? and m.status <> 'ARCHIVED'
+				  and not exists (
+				    select 1 from menu_checks c
+				    join stores s on s.id = c.store_id
+				    where c.menu_id = m.id and c.result <> 'INCONCLUSIVE'
+				      and s.store_type = 'INDEPENDENT' and s.status = 'ACTIVE')
+				order by t.rise_ratio desc nulls last, m.name
+				limit ?
+				""",
+				(rs, i) -> new DashboardResponse.RisingUnsurveyed(rs.getInt("id"), rs.getString("name"),
+						rs.getObject("rise_ratio", Double.class), rs.getTimestamp("fetched_at").toInstant()),
+				clock.instant().minus(TREND_FRESHNESS).atOffset(ZoneOffset.UTC), TOP_RISING_UNSURVEYED);
 	}
 
 	private DashboardResponse.Searches unmatched() {

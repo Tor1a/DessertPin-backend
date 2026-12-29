@@ -81,7 +81,6 @@ class MenuDeleteApiTest extends IntegrationTest {
 						+ ",\"result\":\"FOUND\",\"sourceType\":\"VISIT\"},{\"menuId\":" + other
 						+ ",\"result\":\"FOUND\",\"sourceType\":\"VISIT\"}]}"))
 				.andExpect(status().isOk());
-		UUID storeMenu = jdbc.queryForObject("select id from store_menus where menu_id = ?", UUID.class, id);
 		assertThat(count("menu_checks")).isEqualTo(2);
 		assertThat(count("store_menus")).isEqualTo(2);
 		// 아직 아무 기능도 쓰지 않는 표들에 행이 있어도 지워져야 한다.
@@ -89,8 +88,9 @@ class MenuDeleteApiTest extends IntegrationTest {
 		jdbc.update("insert into search_events(query_normalized, menu_id, area_id, result_count) values ('q', ?, ?, 1)",
 				id, area);
 		jdbc.update("insert into arrival_alerts(menu_id, area_id, contact) values (?, ?, 'a@b.c')", id, area);
-		jdbc.update("insert into reports(store_id, store_menu_id, report_type, reporter_hash) values (?, ?, 'MENU_ENDED', 'h')",
-				store, storeMenu);
+		jdbc.update("insert into reports(kind, menu_id, store_id, visitor_id) values ('ENDED', ?, ?, gen_random_uuid())",
+				id, store);
+		jdbc.update("insert into store_rechecks values (?, ?, now(), 'ENDED')", store, id);
 		jdbc.update("insert into menu_signals(menu_id, signal_type, observed_at) values (?, 'EXTERNAL_DEMAND', now())", id);
 
 		remove(id).andExpect(status().isNoContent());
@@ -106,6 +106,7 @@ class MenuDeleteApiTest extends IntegrationTest {
 		assertThat(jdbc.queryForObject("select menu_id from search_events", Integer.class)).isNull();
 		assertThat(count("arrival_alerts")).isZero();
 		assertThat(count("reports")).isZero();
+		assertThat(count("store_rechecks")).isZero();
 		assertThat(count("stores")).isEqualTo(1);
 	}
 

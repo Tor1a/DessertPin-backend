@@ -4,6 +4,7 @@ import com.dessertpin.place.dto.AreaMenuResponse;
 import com.dessertpin.place.dto.AreaRef;
 import com.dessertpin.place.dto.HomeResponse;
 import com.dessertpin.place.dto.MenuPlacesResponse;
+import com.dessertpin.place.dto.StoreRef;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +27,11 @@ public class PublicPlaceController {
 	@GetMapping("/areas")
 	List<AreaRef> areas() {
 		return service.areas();
+	}
+
+	@GetMapping("/areas/{areaSlug}/stores")
+	List<StoreRef> areaStores(@PathVariable String areaSlug) {
+		return service.areaStores(areaSlug);
 	}
 
 	@GetMapping("/menus/{slug}/places")

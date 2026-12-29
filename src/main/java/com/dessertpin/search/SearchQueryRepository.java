@@ -39,12 +39,14 @@ class SearchQueryRepository {
 				rs.getString("name"), MenuStatus.valueOf(rs.getString("status")))), query, query);
 	}
 
-	/** since 이후 결과가 0건이던 검색어를 많이 찾은 순(같으면 최근 순)으로 100개까지. */
+	/** since 이후 결과가 0건이고 아직 처리하지 않은 검색어를 많이 찾은 순(같으면 최근 순)으로 100개까지. */
 	List<UnmatchedSearch> findUnmatched(Instant since) {
 		return jdbc.query("""
 				select query_normalized, count(*) as searches, max(created_at) as last_searched_at
 				from search_events
 				where result_count = 0 and created_at >= ?
+				  and not exists (select 1 from search_query_decisions d
+				                  where d.query_normalized = search_events.query_normalized)
 				group by query_normalized
 				order by searches desc, last_searched_at desc
 				limit 100

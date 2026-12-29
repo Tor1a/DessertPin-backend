@@ -4,6 +4,8 @@ import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuTermService;
 import com.dessertpin.menu.TermRelation;
+import com.dessertpin.search.decision.SearchDecisionAction;
+import com.dessertpin.search.decision.SearchDecisionService;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,7 @@ public class DiscoveryDecisionService {
 	private final DiscoveryTermRepository terms;
 	private final MenuService menuService;
 	private final MenuTermService menuTermService;
+	private final SearchDecisionService searchDecisions;
 	private final Clock clock;
 
 	@Transactional
@@ -28,6 +31,7 @@ public class DiscoveryDecisionService {
 			menuTermService.add(menu.getId(), term.getTerm(), TermRelation.ALIAS);
 		}
 		term.decide(Decision.REGISTERED, menu.getId(), Instant.now(clock));
+		searchDecisions.recordFromDiscovery(term.getTerm(), SearchDecisionAction.REGISTERED, menu.getId());
 		return menu.getId();
 	}
 
@@ -36,6 +40,7 @@ public class DiscoveryDecisionService {
 		DiscoveryTerm term = lockPending(id);
 		menuTermService.add(menuId, term.getTerm(), TermRelation.ALIAS);
 		term.decide(Decision.MERGED, menuId, Instant.now(clock));
+		searchDecisions.recordFromDiscovery(term.getTerm(), SearchDecisionAction.ALIASED, menuId);
 		return menuId;
 	}
 

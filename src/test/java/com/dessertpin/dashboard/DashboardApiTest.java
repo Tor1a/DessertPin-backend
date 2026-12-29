@@ -138,6 +138,53 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 승격_임박은_한_종_인정에_공급이나_관찰이_하나_있는_후보() throws Exception {
+		int supply = candidate("supply", "공급임박");
+		signal(supply, "EXTERNAL_DEMAND", null, 1);
+		signal(supply, "SUPPLY", "cafe.a", 1);
+		int observed = candidate("observed", "관찰임박");
+		signal(observed, "SUPPLY", "cafe.a", 1);
+		signal(observed, "SUPPLY", "cafe.b", 1);
+		signal(observed, "OBSERVATION", "me", 2);
+
+		int promotable = candidate("done", "승격가능");
+		signal(promotable, "EXTERNAL_DEMAND", null, 1);
+		signal(promotable, "INTERNAL_DEMAND", null, 1);
+		signal(promotable, "SUPPLY", "cafe.a", 1);
+		int noQualified = candidate("none", "인정없음");
+		signal(noQualified, "SUPPLY", "cafe.a", 1);
+		int noPartial = candidate("demand", "수요만");
+		signal(noPartial, "EXTERNAL_DEMAND", null, 1);
+		int expiredPartial = candidate("expired", "만료");
+		signal(expiredPartial, "EXTERNAL_DEMAND", null, 1);
+		signal(expiredPartial, "SUPPLY", "cafe.a", 16);
+		int trending = PublicFixtures.menu(jdbc, "t", "유행", "TRENDING");
+		signal(trending, "EXTERNAL_DEMAND", null, 1);
+		signal(trending, "SUPPLY", "cafe.a", 1);
+
+		dashboard()
+				.andExpect(jsonPath("$.nearPromotion[*].id", contains(observed, supply)))
+				.andExpect(jsonPath("$.nearPromotion[1].name").value("공급임박"))
+				// 외부 수요(7일)가 공급(15일)보다 먼저 만료된다.
+				.andExpect(jsonPath("$.nearPromotion[1].earliestExpiry").value("2027-01-03T03:00:00Z"))
+				.andExpect(jsonPath("$.nearPromotion[1].progress.typesNeeded").value(1))
+				.andExpect(jsonPath("$.nearPromotion[1].progress.types[0].counted").value(1))
+				.andExpect(jsonPath("$.nearPromotion[1].progress.types.length()").value(4));
+	}
+
+	@Test
+	void 승격_임박은_만료가_이른_순_5개까지() throws Exception {
+		// 등록 순서를 만료 순서와 반대로 둔다.
+		for (int daysAgo = 1; daysAgo <= 6; daysAgo++) {
+			int menu = candidate("m" + daysAgo, "후보" + daysAgo);
+			signal(menu, "EXTERNAL_DEMAND", null, daysAgo);
+			signal(menu, "SUPPLY", "cafe.a", 1);
+		}
+
+		dashboard().andExpect(jsonPath("$.nearPromotion[*].name", contains("후보6", "후보5", "후보4", "후보3", "후보2")));
+	}
+
+	@Test
 	void 새_후보_수는_새_후보_목록과_같다() throws Exception {
 		discovery("두바이쫀득쿠키", 9);
 		discovery("머랭쿠키", 8);
@@ -234,8 +281,175 @@ class DashboardApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void listsRisingMenuWithNoSurveyedStore() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "up", "급상승", "CANDIDATE");
+		snapshot(menu, "NAVER", true, 2.4, 2);
+		store("가게", "INDEPENDENT", null);
+
+		dashboard()
+				.andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(menu)))
+				.andExpect(jsonPath("$.risingUnsurveyed[0].name").value("급상승"))
+				.andExpect(jsonPath("$.risingUnsurveyed[0].riseRatio").value(2.4))
+				.andExpect(jsonPath("$.risingUnsurveyed[0].fetchedAt").value("2026-12-26T03:00:00Z"));
+	}
+
+	@Test
+	void excludesWhenAnyIndependentStoreSurveyed() throws Exception {
+		UUID surveyed = store("조사함", "INDEPENDENT", null);
+		store("안함", "INDEPENDENT", null);
+		for (String result : List.of("FOUND", "NOT_FOUND", "ENDED")) {
+			int menu = PublicFixtures.menu(jdbc, result, result, "TRENDING");
+			snapshot(menu, "NAVER", true, 2.0, 1);
+			check(surveyed, menu, "INCONCLUSIVE");
+			check(surveyed, menu, result);
+		}
+		// 개인 매장이 아닌 곳의 기록은 조사로 치지 않는다.
+		int chainOnly = PublicFixtures.menu(jdbc, "chain-only", "체인만", "TRENDING");
+		snapshot(chainOnly, "NAVER", true, 2.0, 1);
+		check(store("체인", "CHAIN", null), chainOnly, "FOUND");
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(chainOnly)));
+	}
+
+	@Test
+	void inconclusiveDoesNotCountAsSurveyed() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "up", "급상승", "TRENDING");
+		snapshot(menu, "NAVER", true, 2.0, 1);
+		check(store("가게", "INDEPENDENT", null), menu, "INCONCLUSIVE");
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(menu)));
+	}
+
+	@Test
+	void checkAtInactiveStoreDoesNotCountAsSurveyed() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "up", "급상승", "TRENDING");
+		snapshot(menu, "NAVER", true, 2.0, 1);
+		for (String inactive : List.of("CLOSED", "TEMP_CLOSED")) {
+			UUID closed = store(inactive, "INDEPENDENT", null);
+			jdbc.update("update stores set status = ? where id = ?", inactive, closed);
+			check(closed, menu, "FOUND");
+		}
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(menu)));
+	}
+
+	@Test
+	void excludesStaleOrNotRising() throws Exception {
+		int stale = PublicFixtures.menu(jdbc, "stale", "오래됨", "TRENDING");
+		snapshot(stale, "NAVER", true, 2.0, 8);
+		int cooled = PublicFixtures.menu(jdbc, "cooled", "식음", "TRENDING");
+		snapshot(cooled, "OLD", true, 3.0, 2);
+		snapshot(cooled, "NAVER", false, 1.0, 1);
+		int archived = PublicFixtures.menu(jdbc, "archived", "보관", "ARCHIVED");
+		snapshot(archived, "NAVER", true, 2.0, 1);
+		int boundary = PublicFixtures.menu(jdbc, "boundary", "경계", "TRENDING");
+		snapshot(boundary, "NAVER", true, 2.0, 7);
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(boundary)));
+	}
+
+	@Test
+	void ordersByRiseRatioDescNullsLastMax5() throws Exception {
+		Double[] ratios = { null, 1.5, 3.0, 2.0, 5.0, 4.0 };
+		for (int i = 0; i < ratios.length; i++) {
+			snapshot(PublicFixtures.menu(jdbc, "m" + i, "메뉴" + i, "TRENDING"), "NAVER", true, ratios[i], 1);
+		}
+
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].name",
+				contains("메뉴4", "메뉴5", "메뉴2", "메뉴3", "메뉴1")));
+
+		jdbc.update("delete from menu_trend_snapshots where rise_ratio > 1.5");
+
+		dashboard()
+				.andExpect(jsonPath("$.risingUnsurveyed[*].name", contains("메뉴1", "메뉴0")))
+				.andExpect(jsonPath("$.risingUnsurveyed[1].riseRatio").value(nullValue()));
+	}
+
+	@Test
+	void risingUnsurveyedEmptyArrayWhenNone() throws Exception {
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed.length()").value(0));
+	}
+
+	@Test
+	void dashboardRechecksTop5Oldest() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "meringue", "머랭", "TRENDING");
+		int archived = PublicFixtures.menu(jdbc, "old", "보관", "ARCHIVED");
+		// 등록 순서를 요청 순서와 반대로 둔다.
+		for (int hours = 1; hours <= 7; hours++) {
+			recheck(store("가게" + hours, "INDEPENDENT", null), menu, "ENDED", hours);
+		}
+		// 조사할 수 없는 매장과 보관한 메뉴는 조사 화면에 없으므로 세지 않는다.
+		UUID closed = store("폐업", "INDEPENDENT", null);
+		jdbc.update("update stores set status = 'CLOSED' where id = ?", closed);
+		recheck(closed, menu, "ENDED", 100);
+		recheck(store("체인", "CHAIN", null), menu, "ENDED", 100);
+		recheck(store("보관메뉴", "INDEPENDENT", null), archived, "ENDED", 100);
+
+		dashboard()
+				.andExpect(jsonPath("$.rechecks.count").value(7))
+				.andExpect(jsonPath("$.rechecks.top[*].storeName", contains("가게7", "가게6", "가게5", "가게4", "가게3")))
+				.andExpect(jsonPath("$.rechecks.top[0].storeId").isString())
+				.andExpect(jsonPath("$.rechecks.top[0].menuName").value("머랭"))
+				.andExpect(jsonPath("$.rechecks.top[0].kind").value("ENDED"))
+				.andExpect(jsonPath("$.rechecks.top[0].requestedAt").value("2026-12-27T20:00:00Z"));
+	}
+
+	@Test
+	void dashboardPendingGroupCount() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "meringue", "머랭", "TRENDING");
+		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		UUID store = store("가게", "INDEPENDENT", null);
+		report("ENDED", menu, store, null, null, "PENDING");
+		report("ENDED", menu, store, null, null, "PENDING");
+		report("NEW_STORE", menu, null, "새 가게", area, "PENDING");
+		report("NEW_STORE", menu, null, "새가게", area, "PENDING");
+		report("NEW_STORE", menu, null, "다른 가게", area, "PENDING");
+		report("NEW_STORE", menu, null, "처리됨", area, "REJECTED");
+
+		dashboard().andExpect(jsonPath("$.reports.pending").value(3));
+	}
+
+	@Test
+	void rechecksAndReportsEmptyWhenNone() throws Exception {
+		dashboard()
+				.andExpect(jsonPath("$.rechecks.count").value(0))
+				.andExpect(jsonPath("$.rechecks.top.length()").value(0))
+				.andExpect(jsonPath("$.reports.pending").value(0));
+	}
+
+	@Test
 	void 로그인_없이_401() throws Exception {
 		mvc.perform(get("/api/admin/dashboard")).andExpect(status().isUnauthorized());
+	}
+
+	private void recheck(UUID storeId, int menuId, String kind, int hoursAgo) {
+		jdbc.update("insert into store_rechecks(store_id, menu_id, requested_at, source_kind) values (?, ?, ?, ?)",
+				storeId, menuId, NOW.minus(Duration.ofHours(hoursAgo)).atOffset(ZoneOffset.UTC), kind);
+	}
+
+	private void report(String kind, int menuId, UUID storeId, String storeName, Integer areaId, String status) {
+		jdbc.update("insert into reports(kind, menu_id, store_id, store_name, area_id, visitor_id, status) "
+				+ "values (?, ?, ?, ?, ?, ?, ?)", kind, menuId, storeId, storeName, areaId, UUID.randomUUID(), status);
+	}
+
+	private int candidate(String slug, String name) {
+		return PublicFixtures.menu(jdbc, slug, name, "CANDIDATE");
+	}
+
+	private void signal(int menuId, String type, String sourceKey, int daysAgo) {
+		jdbc.update("insert into menu_signals (menu_id, signal_type, source_key, observed_at) values (?, ?, ?, ?)",
+				menuId, type, sourceKey, NOW.minus(Duration.ofDays(daysAgo)).atOffset(ZoneOffset.UTC));
+	}
+
+	private void snapshot(int menuId, String source, boolean rising, Double riseRatio, int daysAgo) {
+		jdbc.update("insert into menu_trend_snapshots(menu_id, source, fetched_at, recent_avg, baseline_avg, "
+				+ "rise_ratio, is_rising, weekly_averages, keywords) values (?, ?, ?, 1, 1, ?, ?, '{}', '{}')",
+				menuId, source, NOW.minus(Duration.ofDays(daysAgo)).atOffset(ZoneOffset.UTC), riseRatio, rising);
+	}
+
+	private void check(UUID storeId, int menuId, String result) {
+		jdbc.update("insert into menu_checks(check_session_id, store_id, menu_id, result) values (?, ?, ?, ?)",
+				UUID.randomUUID(), storeId, menuId, result);
 	}
 
 	private void areaView(UUID visitorId, int areaId, int menuId, int storeCount, Instant at) {

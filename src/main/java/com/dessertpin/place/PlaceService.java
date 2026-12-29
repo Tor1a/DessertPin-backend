@@ -17,6 +17,7 @@ import com.dessertpin.place.dto.HomeResponse;
 import com.dessertpin.place.dto.MenuPlacesResponse;
 import com.dessertpin.place.dto.Offering;
 import com.dessertpin.place.dto.PublicStore;
+import com.dessertpin.place.dto.StoreRef;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -53,6 +54,11 @@ public class PlaceService {
 
 	public List<AreaRef> areas() {
 		return repository.findAreas();
+	}
+
+	public List<StoreRef> areaStores(String areaSlug) {
+		Area area = areaRepository.findBySlug(areaSlug).orElseThrow(() -> new AreaNotFoundException(areaSlug));
+		return repository.findPublicStores(area.getId());
 	}
 
 	public MenuPlacesResponse menuPlaces(String menuSlug) {

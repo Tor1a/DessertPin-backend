@@ -8,6 +8,7 @@ import com.dessertpin.survey.dto.SurveyResponse;
 import com.dessertpin.survey.dto.SurveyResponse.LatestCheck;
 import com.dessertpin.survey.dto.SurveyResponse.Listing;
 import com.dessertpin.survey.dto.SurveyResponse.MenuColumn;
+import com.dessertpin.survey.dto.SurveyResponse.Recheck;
 import com.dessertpin.survey.dto.SurveyResponse.StoreRow;
 import java.time.Clock;
 import java.time.Instant;
@@ -18,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,13 +33,21 @@ public class SurveyQueryService {
 
 	private final Clock clock;
 
-	/** due가 true면 기한 지난 매장만 담는다. counts는 항상 거르기 전 기준이다. */
+	private final StoreRecheckRepository recheckRepository;
+
+	/** due가 true면 기한 지난 매장과 재확인이 있는 매장만 담는다. counts는 항상 거르기 전 기준이다. */
 	public SurveyResponse survey(Integer areaId, boolean due) {
 		List<MenuColumn> menus = repository.findSurveyMenus().stream().map(SurveyQueryService::column).toList();
 		List<Store> all = surveyableStores(areaId);
 		Instant now = clock.instant();
 		SurveyCounts counts = count(all, now);
-		List<Store> stores = due ? due(all, now) : byDueDate(all);
+		// 오래된 순으로 읽으므로 매장별 첫 항목이 가장 오래된 요청이다.
+		Map<UUID, List<Recheck>> rechecks = recheckRepository.findOpen().stream()
+				.collect(Collectors.groupingBy(StoreRecheckRepository.Recheck::storeId, Collectors.mapping(
+						r -> new Recheck(r.menuId(), r.menuName(), r.kind(), r.requestedAt()), Collectors.toList())));
+		List<Store> stores = recheckFirst(byDueDate(all).stream()
+				.filter(s -> !due || SurveyDue.isDue(s, now) || rechecks.containsKey(s.getId()))
+				.toList(), rechecks);
 		if (stores.isEmpty()) {
 			return new SurveyResponse(menus, List.of(), counts);
 		}
@@ -56,7 +66,9 @@ public class SurveyQueryService {
 					sm.getSaleNote()));
 		}
 
-		List<StoreRow> rows = stores.stream().map(s -> row(s, results, listings)).toList();
+		List<StoreRow> rows = stores.stream()
+				.map(s -> row(s, results, listings, rechecks.getOrDefault(s.getId(), List.of())))
+				.toList();
 		return new SurveyResponse(menus, rows, counts);
 	}
 
@@ -92,6 +104,15 @@ public class SurveyQueryService {
 				.toList();
 	}
 
+	// 재확인이 있는 매장이 요청이 오래된 순으로 맨 위. 나머지는 받은 순서를 지킨다.
+	private static List<Store> recheckFirst(List<Store> stores, Map<UUID, List<Recheck>> rechecks) {
+		return stores.stream()
+				.sorted(Comparator.comparing(
+						s -> rechecks.containsKey(s.getId()) ? rechecks.get(s.getId()).getFirst().requestedAt() : null,
+						Comparator.nullsLast(Comparator.<Instant>naturalOrder())))
+				.toList();
+	}
+
 	private static List<Store> due(List<Store> stores, Instant now) {
 		return byDueDate(stores).stream().filter(s -> SurveyDue.isDue(s, now)).toList();
 	}
@@ -114,9 +135,10 @@ public class SurveyQueryService {
 	}
 
 	private static StoreRow row(Store s, Map<UUID, Map<String, LatestCheck>> results,
-			Map<UUID, List<Listing>> listings) {
+			Map<UUID, List<Listing>> listings, List<Recheck> rechecks) {
 		return new StoreRow(s.getId(), s.getName(), s.getInstagramHandle(), s.getCheckTier().name(),
-				s.getLastCheckedAt(), SurveyDue.dueAt(s),
-				results.getOrDefault(s.getId(), Map.of()), listings.getOrDefault(s.getId(), List.of()));
+				s.getLastCheckedAt(), s.getLastPartialCheckedAt(), SurveyDue.dueAt(s),
+				results.getOrDefault(s.getId(), Map.of()), listings.getOrDefault(s.getId(), List.of()),
+				rechecks);
 	}
 }

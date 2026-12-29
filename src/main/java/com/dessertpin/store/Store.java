@@ -21,11 +21,14 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+/** 바뀐 컬럼만 UPDATE한다. 동시에 저장해도 읽어 둔 옛 값으로 다른 컬럼(조사 시각 등)을 덮어쓰지 않는다. */
 @Entity
+@DynamicUpdate
 @Table(name = "stores")
 @EntityListeners(AuditingEntityListener.class)
 @Getter
@@ -68,6 +71,10 @@ public class Store {
 
 	@Column(name = "last_checked_at")
 	private Instant lastCheckedAt;
+
+	/** 일부 메뉴만 확인한 마지막 시각. 조사 기한에는 쓰지 않는다. */
+	@Column(name = "last_partial_checked_at")
+	private Instant lastPartialCheckedAt;
 
 	@Column(name = "is_published", nullable = false)
 	private boolean published = false;
@@ -153,6 +160,10 @@ public class Store {
 
 	public void markChecked(Instant now) {
 		this.lastCheckedAt = now;
+	}
+
+	public void markPartiallyChecked(Instant now) {
+		this.lastPartialCheckedAt = now;
 	}
 
 	/** 조사 대상: 개인 매장이고 영업 중. */

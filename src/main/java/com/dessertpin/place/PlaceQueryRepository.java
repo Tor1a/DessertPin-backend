@@ -7,6 +7,7 @@ import com.dessertpin.place.dto.HomeResponse.AreaArrivals;
 import com.dessertpin.place.dto.HomeResponse.ArrivalEntry;
 import com.dessertpin.place.dto.HomeResponse.MenuRef;
 import com.dessertpin.place.dto.HomeResponse.NewlyTrending;
+import com.dessertpin.place.dto.StoreRef;
 import com.dessertpin.survey.PurchaseMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -57,6 +58,24 @@ public class PlaceQueryRepository {
 		return jdbc.queryForObject("""
 				select exists (select 1 from public_store_menus where menu_id = ? and store_id = ?)
 				""", Boolean.class, menuId, storeId);
+	}
+
+	/** 공개 중인 개인 매장이고 영업 중인지. 파는 메뉴는 보지 않는다. */
+	public boolean isPublicStore(UUID storeId) {
+		return jdbc.queryForObject("""
+				select exists (select 1 from stores
+				where id = ? and is_published and status = 'ACTIVE' and store_type = 'INDEPENDENT')
+				""", Boolean.class, storeId);
+	}
+
+	/** 상권의 공개 매장. 조건은 isPublicStore와 같다. 이름순, 같으면 id순. */
+	List<StoreRef> findPublicStores(int areaId) {
+		return jdbc.query("""
+				select s.id, s.name from stores s
+				join store_areas sa on sa.store_id = s.id
+				where sa.area_id = ? and s.is_published and s.status = 'ACTIVE' and s.store_type = 'INDEPENDENT'
+				order by s.name collate "C", s.id
+				""", (rs, i) -> new StoreRef(rs.getObject("id", UUID.class), rs.getString("name")), areaId);
 	}
 
 	/** 상권 안의 공개 판매처 수. 공개 상권 화면과 같은 뷰에서 센다. */

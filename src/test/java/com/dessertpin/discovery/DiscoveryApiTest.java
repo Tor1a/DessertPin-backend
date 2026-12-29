@@ -388,6 +388,63 @@ class DiscoveryApiTest extends IntegrationTest {
 		}
 	}
 
+	private void searched(String query, int daysAgo) {
+		jdbc.update("insert into search_events(query_normalized, result_count, created_at) "
+				+ "values (?, 0, now() - make_interval(days => ?))", query, daysAgo);
+	}
+
+	private List<java.util.Map<String, Object>> searchDecisions() {
+		return jdbc.queryForList("select query_normalized, action, menu_id, searches_at_decision "
+				+ "from search_query_decisions order by query_normalized");
+	}
+
+	@Test
+	void 등록하면_같은_검색어의_처리_기록이_생긴다() throws Exception {
+		searched("두쫀쿠", 1);
+		searched("두쫀쿠", 2);
+		searched("두쫀쿠", 40);
+		long id = pending("두쫀쿠", 10);
+
+		register(id, "두바이 쿠키", "dubai-cookie").andExpect(status().isCreated());
+
+		int menuId = jdbc.queryForObject("select id from menus", Integer.class);
+		assertThat(searchDecisions()).containsExactly(java.util.Map.of("query_normalized", "두쫀쿠", "action",
+				"REGISTERED", "menu_id", menuId, "searches_at_decision", 2));
+	}
+
+	@Test
+	void 별칭으로_넣으면_ALIASED_처리_기록이_생긴다() throws Exception {
+		searched("두쫀쿠", 1);
+		int menuId = menu("두바이 쿠키", "dubai-cookie");
+
+		merge(pending("두쫀쿠", 10), menuId).andExpect(status().isOk());
+
+		assertThat(searchDecisions()).containsExactly(java.util.Map.of("query_normalized", "두쫀쿠", "action",
+				"ALIASED", "menu_id", menuId, "searches_at_decision", 1));
+	}
+
+	@Test
+	void 최근_검색이_없으면_처리_기록을_만들지_않는다() throws Exception {
+		searched("두쫀쿠", 40);
+
+		register(pending("두쫀쿠", 10), "두바이 쿠키", "dubai-cookie").andExpect(status().isCreated());
+
+		assertThat(searchDecisions()).isEmpty();
+	}
+
+	@Test
+	void 이미_처리한_검색어의_기록은_덮어쓰지_않는다() throws Exception {
+		searched("두쫀쿠", 1);
+		jdbc.update("insert into search_query_decisions(query_normalized, action, searches_at_decision, decided_at) "
+				+ "values ('두쫀쿠', 'DISMISSED', 7, now())");
+
+		register(pending("두쫀쿠", 10), "두바이 쿠키", "dubai-cookie").andExpect(status().isCreated());
+
+		assertThat(searchDecisions()).singleElement()
+				.satisfies(row -> assertThat(row).containsEntry("action", "DISMISSED")
+						.containsEntry("menu_id", null).containsEntry("searches_at_decision", 7));
+	}
+
 	@Test
 	void CSRF_토큰이_없으면_403() throws Exception {
 		mvc.perform(post("/api/admin/discoveries/run").session(admin.session())).andExpect(status().isForbidden());

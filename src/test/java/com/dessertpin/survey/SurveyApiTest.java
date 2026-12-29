@@ -361,4 +361,20 @@ class SurveyApiTest extends IntegrationTest {
 				"select count(*) from pg_indexes where indexname = ?", Integer.class,
 				AdminSurveyController.DEFAULT_ROW_UNIQUE)).isEqualTo(1);
 	}
+
+	@Test
+	void surveyRowShowsLastPartialCheckedAt() throws Exception {
+		UUID store = SurveyFixtures.independentStore(jdbc);
+		int a = SurveyFixtures.menu(jdbc, "a", "TRENDING");
+		SurveyFixtures.menu(jdbc, "b", "TRENDING");
+		survey("").andExpect(jsonPath("$.stores[0].lastPartialCheckedAt").value(Matchers.nullValue()));
+		clock.set(Instant.parse("2026-12-20T03:00:00Z"));
+
+		submit(store, UUID.randomUUID(), visit(a)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.fullSurvey").value(false));
+
+		survey("").andExpect(jsonPath("$.stores[0].lastPartialCheckedAt").value("2026-12-20T03:00:00Z"))
+				.andExpect(jsonPath("$.stores[0].lastCheckedAt").value(Matchers.nullValue()))
+				.andExpect(jsonPath("$.stores[0].dueAt").value(Matchers.nullValue()));
+	}
 }

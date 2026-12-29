@@ -15,7 +15,11 @@ public record SurveyResponse(List<MenuColumn> menus, List<StoreRow> stores, Surv
 	}
 
 	public record StoreRow(UUID id, String name, String instagramHandle, String checkTier, Instant lastCheckedAt,
-			Instant dueAt, Map<String, LatestCheck> results, List<Listing> listings) {
+			Instant lastPartialCheckedAt, Instant dueAt, Map<String, LatestCheck> results, List<Listing> listings,
+			List<Recheck> rechecks) {
+	}
+
+	public record Recheck(int menuId, String menuName, String kind, Instant requestedAt) {
 	}
 
 	public record LatestCheck(CheckResult result, Instant checkedAt) {
