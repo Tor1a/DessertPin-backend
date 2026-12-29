@@ -352,12 +352,39 @@ class UsageEventApiTest extends IntegrationTest {
 		assertThat(row()).containsEntry("event_type", "FAVORITE_REMOVE").containsEntry("menu_id", null);
 	}
 
-	/** 대상을 저장하지 않으므로 방문자·종류가 같으면 같은 행동으로 본다. */
+	/** 방문자 번호와 정확한 시각이 남으면 직전의 메뉴 열람 행과 이어 저장한 메뉴를 알 수 있다. */
 	@Test
-	void sameFavoriteEventWithin30MinutesIsStoredOnce() throws Exception {
+	void favoriteEventIsNotLinkedToVisitorOrExactTime() throws Exception {
+		clock.set(Instant.parse("2026-12-28T03:17:42.123Z"));
+
 		accepted(event(body("type", "FAVORITE_ADD")));
-		accepted(event(body("type", "FAVORITE_ADD", "menuSlug", null)));
+
+		assertThat(row().get("visitor_id")).isNotNull().isNotEqualTo(visitor);
+		assertThat(jdbc.queryForObject("select created_at = ?::timestamptz from usage_events", Boolean.class,
+				"2026-12-28T03:00:00Z")).isTrue();
+	}
+
+	/** 저장된 행으로는 같은 방문자를 알 수 없으므로 중복을 거르지 않고 매번 센다. */
+	@Test
+	void everyFavoriteEventIsStoredWithItsOwnVisitorId() throws Exception {
+		accepted(event(body("type", "FAVORITE_ADD")));
+		accepted(event(body("type", "FAVORITE_ADD")));
 		accepted(event(body("type", "FAVORITE_REMOVE")));
+		accepted(event(body("type", "FAVORITE_REMOVE")));
+
+		assertThat(jdbc.queryForObject("select count(distinct visitor_id) from usage_events", Integer.class))
+				.isEqualTo(4);
+	}
+
+	@Test
+	void favoriteEventsCountTowardHourlyCap() {
+		UsageEventService capped = new UsageEventService(jdbc, clock, menus, areas, places, 2);
+		UsageEventRequest favorite = new UsageEventRequest(visitor, UsageEventType.FAVORITE_ADD, null, null, null,
+				null);
+
+		for (int i = 0; i < 3; i++) {
+			capped.record(favorite, false, BROWSER);
+		}
 
 		assertThat(count()).isEqualTo(2);
 	}

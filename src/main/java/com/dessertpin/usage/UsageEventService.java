@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,16 +56,17 @@ public class UsageEventService {
 			return;
 		}
 		UsageEventType type = req.type();
-		Integer menuId = null;
-		if (!type.isFavorite()) {
-			menuId = menus.findPublicBySlug(req.menuSlug()).map(Menu::getId).orElse(null);
-			if (menuId == null) {
-				return;
-			}
+		if (type.isFavorite()) {
+			recordFavorite(type);
+			return;
+		}
+		Integer menuId = menus.findPublicBySlug(req.menuSlug()).map(Menu::getId).orElse(null);
+		if (menuId == null) {
+			return;
 		}
 		// 종류에 필요 없는 값은 버린다. 남기면 같은 행동이 다른 조합으로 여러 번 저장된다.
 		Integer areaId = null;
-		if (type != UsageEventType.MENU_VIEW && !type.isFavorite() && req.areaSlug() != null) {
+		if (type != UsageEventType.MENU_VIEW && req.areaSlug() != null) {
 			areaId = areas.findBySlug(req.areaSlug()).map(Area::getId).orElse(null);
 			if (areaId == null) {
 				return;
@@ -99,5 +101,18 @@ public class UsageEventService {
 				values (?, ?, ?, ?, ?, ?, ?)
 				""", req.visitorId(), type.name(), menuId, areaId, storeId, storeCount,
 				now.atOffset(ZoneOffset.UTC));
+	}
+
+	/**
+	 * 저장·해제 버튼은 메뉴 페이지에만 있어서, 방문자 번호와 정확한 시각을 남기면 직전의 열람 행과 이어 저장한 메뉴를 알 수 있다.
+	 * 그래서 매번 새 번호와 정시로 내린 시각을 남긴다. 같은 방문자인지 알 수 없으므로 중복을 거르지 않고 횟수를 모두 센다.
+	 */
+	private void recordFavorite(UsageEventType type) {
+		Instant now = Instant.now(clock);
+		if (!cap.tryAcquire(now)) {
+			return;
+		}
+		jdbc.update("insert into usage_events(visitor_id, event_type, created_at) values (?, ?, ?)",
+				UUID.randomUUID(), type.name(), now.truncatedTo(ChronoUnit.HOURS).atOffset(ZoneOffset.UTC));
 	}
 }
