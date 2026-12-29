@@ -45,11 +45,11 @@ public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, 
 	public record Searches(int unmatched, int withCandidates) {
 	}
 
-	/** recordingSince는 이용 기록이 하나도 없으면 null. */
+	/** views·visitors는 최근 7일 조회, requesters는 최근 30일 요청 방문자 수. recordingSince는 이용 기록이 하나도 없으면 null. */
 	public record NoStoreViews(Instant recordingSince, List<NoStoreView> top) {
 	}
 
 	public record NoStoreView(String areaSlug, String areaName, String menuSlug, String menuName, int views,
-			int visitors) {
+			int visitors, int requesters) {
 	}
 }

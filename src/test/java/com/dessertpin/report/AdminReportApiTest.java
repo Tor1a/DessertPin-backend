@@ -91,6 +91,17 @@ class AdminReportApiTest extends IntegrationTest {
 		return insert(ReportKind.NEW_STORE, null, name, UUID.randomUUID(), ago);
 	}
 
+	private long change(String field, Duration ago) {
+		return jdbc.queryForObject("""
+				insert into reports(kind, change_field, menu_id, store_id, visitor_id, created_at)
+				values ('CHANGE', ?, ?, ?, ?, ?) returning id
+				""", Long.class, field, menu, store, UUID.randomUUID(), NOW.minus(ago).atOffset(ZoneOffset.UTC));
+	}
+
+	private String changeKey() {
+		return "CHANGE:" + menu + ":s:" + store;
+	}
+
 	private String endedKey() {
 		return ReportService.groupKey(ReportKind.ENDED, menu, store, null, null);
 	}
@@ -213,6 +224,44 @@ class AdminReportApiTest extends IntegrationTest {
 		assertThat(jdbc.queryForMap("""
 				select source_kind, requested_at = timestamptz '2026-12-28T04:00:00Z' as updated from store_rechecks
 				""")).containsEntry("source_kind", "NEW_STORE").containsEntry("updated", true);
+	}
+
+	@Test
+	void changeGroupsByStore() throws Exception {
+		change("PRICE", Duration.ofDays(2));
+		change("DAYS", Duration.ofDays(1));
+		ended(Duration.ofDays(3));
+
+		list().andExpect(jsonPath("$.pending[*].key").value(contains(changeKey(), endedKey())))
+				.andExpect(jsonPath("$.pending[0].kind").value("CHANGE"))
+				.andExpect(jsonPath("$.pending[0].count").value(2))
+				.andExpect(jsonPath("$.pending[0].items[*].changeField").value(contains("DAYS", "PRICE")))
+				.andExpect(jsonPath("$.pending[1].items[0].changeField").value(nullValue()));
+	}
+
+	@Test
+	void acceptChangeCreatesRecheckWithChangeKind() throws Exception {
+		change("RESERVATION", Duration.ofDays(1));
+
+		accept(changeKey()).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("ACCEPTED"))
+				.andExpect(jsonPath("$.linkedStoreId").value(store.toString()))
+				.andExpect(jsonPath("$.items[0].changeField").value("RESERVATION"));
+
+		assertThat(jdbc.queryForMap("select store_id, menu_id, source_kind from store_rechecks"))
+				.containsEntry("store_id", store).containsEntry("menu_id", menu).containsEntry("source_kind", "CHANGE");
+	}
+
+	@Test
+	void changeAcceptRequiresSurveyableStore() throws Exception {
+		change("OTHER", Duration.ofDays(1));
+		jdbc.update("update stores set status = 'CLOSED' where id = ?", store);
+
+		accept(changeKey()).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("STORE_NOT_SURVEYABLE"));
+
+		assertThat(statuses()).containsExactly("PENDING");
+		assertThat(count("store_rechecks")).isZero();
 	}
 
 	@Test

@@ -16,7 +16,8 @@ public record ReportRequest(@NotNull UUID visitorId, @NotNull ReportKind kind, @
 		UUID storeId, @Size(max = 50) @Pattern(regexp = ReportRequest.TEXT) String storeName,
 		@Size(max = 100) String areaSlug, @Size(max = 300) @Pattern(regexp = ReportRequest.LINK) String storeLink,
 		LocalDate seenOn, @Size(max = 500) @Pattern(regexp = ReportRequest.LINK) String evidenceUrl,
-		PurchaseMode purchaseMode, @Size(max = 200) @Pattern(regexp = ReportRequest.TEXT) String note) {
+		PurchaseMode purchaseMode, @Size(max = 200) @Pattern(regexp = ReportRequest.TEXT) String note,
+		ChangeField changeField) {
 
 	/** 제어 문자(NUL·줄바꿈 포함)와 방향 전환·폭 없는 문자(Cf)는 관리자 화면의 글자를 속일 수 있어 받지 않는다. */
 	static final String TEXT = "[^\\p{Cc}\\p{Cf}]*";
@@ -27,5 +28,11 @@ public record ReportRequest(@NotNull UUID visitorId, @NotNull ReportKind kind, @
 	@AssertTrue
 	boolean isSlugWithoutNul() {
 		return Stream.of(menuSlug, areaSlug).filter(Objects::nonNull).noneMatch(value -> value.indexOf('\0') >= 0);
+	}
+
+	/** 달라진 항목은 정보 수정 제보에는 꼭 있고, 다른 종류에는 없어야 한다. */
+	@AssertTrue
+	boolean isChangeFieldOnlyForChange() {
+		return (kind == ReportKind.CHANGE) == (changeField != null);
 	}
 }

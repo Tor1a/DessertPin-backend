@@ -205,6 +205,38 @@ class PublicReportApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void changeReportSaved() throws Exception {
+		// 프런트는 areaSlug도 함께 보낸다. 매장이 있는 제보에서는 버린다.
+		accepted(report(body("kind", "CHANGE", "changeField", "PRICE", "storeId", seller, "areaSlug", "sinjung",
+				"note", " 올랐어요 ", "evidenceUrl", "https://x.example/1")));
+
+		assertThat(row()).containsEntry("kind", "CHANGE").containsEntry("change_field", "PRICE")
+				.containsEntry("menu_id", menu).containsEntry("store_id", seller).containsEntry("area_id", null)
+				.containsEntry("note", "올랐어요").containsEntry("evidence_url", "https://x.example/1");
+	}
+
+	@Test
+	void changeRequiresStoreId() throws Exception {
+		rejected(body("kind", "CHANGE", "changeField", "PRICE", "storeId", null));
+		rejected(named("새 가게", "kind", "CHANGE", "changeField", "PRICE"));
+		// 종료 제보처럼 지금 이 메뉴를 공개 판매하는 매장만 받는다.
+		rejected(body("kind", "CHANGE", "changeField", "PRICE"));
+		rejected(body("kind", "CHANGE", "changeField", "PRICE", "storeId", UUID.randomUUID()));
+	}
+
+	@Test
+	void changeRequiresField() throws Exception {
+		rejected(body("kind", "CHANGE", "storeId", seller));
+		rejected(body("kind", "CHANGE", "storeId", seller, "changeField", "NAME"));
+	}
+
+	@Test
+	void fieldOnlyForChange() throws Exception {
+		rejected(body("changeField", "PRICE"));
+		rejected(body("kind", "ENDED", "storeId", seller, "changeField", "PRICE"));
+	}
+
+	@Test
 	void seenOnOutOfRangeIs400() throws Exception {
 		rejected(body("seenOn", "2026-12-29"));
 		rejected(body("seenOn", "2026-10-28"));
@@ -398,7 +430,7 @@ class PublicReportApiTest extends IntegrationTest {
 
 	private ReportRequest request(UUID visitorId) {
 		return new ReportRequest(visitorId, ReportKind.NEW_STORE, "meringue", store, null, null, null, null, null,
-				null, null);
+				null, null, null);
 	}
 
 	@Test

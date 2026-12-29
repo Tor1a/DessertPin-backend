@@ -79,7 +79,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 
 운영에서는 프런트엔드 앞에 `X-Forwarded-For`를 덧붙이거나 덮어쓰는 엣지 프록시를 반드시 둔다(nginx 예: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
 
-제보의 접속 주소별 한도(1시간 10건)는 바로 연결한 상대가 루프백·사설 주소이면 `X-Forwarded-For`의 맨 오른쪽 값을 센다. 프런트엔드(Next)의 `/api/*` 넘기기는 이 값을 덧붙이지 않으므로, 프록시가 없으면 요청자가 헤더를 꾸며 한도를 피할 수 있다.
+제보와 동네 조사 요청의 접속 주소별 한도(각각 1시간 10건)는 바로 연결한 상대가 루프백·사설 주소이면 `X-Forwarded-For`의 맨 오른쪽 값을 센다. 프런트엔드(Next)의 `/api/*` 넘기기는 이 값을 덧붙이지 않으므로, 프록시가 없으면 요청자가 헤더를 꾸며 한도를 피할 수 있다.
 
 ## API
 
@@ -118,9 +118,10 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/public/menus/{slug}/places` | 메뉴의 공개 판매처 목록, 상권별 판매처 수, 체인 안내 |
 | `GET /api/public/areas/{areaSlug}/menus/{menuSlug}` | 상권 × 메뉴 판매처 목록. 없는 상권은 404 `AREA_NOT_FOUND`, 없거나 공개 페이지가 없는 메뉴는 404 `MENU_NOT_FOUND` |
 | `GET /api/public/search?q=` | 메뉴 검색(정규화 2~30자, 결과 최대 20개). 검색어 기록은 시간당 2,000건까지 |
-| `POST /api/public/reports` | 신규 판매처·판매 종료 제보 접수(로그인·CSRF 불필요). 204. 도배로 보는 요청은 저장하지 않고 204, 값이 맞지 않거나 보관한 메뉴면 400 `VALIDATION_FAILED` |
+| `POST /api/public/reports` | 신규 판매처(`NEW_STORE`)·판매 종료(`ENDED`)·정보 수정(`CHANGE`) 제보 접수(로그인·CSRF 불필요). `CHANGE`는 `changeField`(`PRICE`·`DAYS`·`RESERVATION`·`OTHER`)가 꼭 있어야 하고 다른 종류에는 넣을 수 없으며, `ENDED`·`CHANGE`는 지금 그 메뉴를 공개 판매 중인 매장(`storeId`)만 받는다. 204. 도배로 보는 요청은 저장하지 않고 204, 값이 맞지 않거나 보관한 메뉴면 400 `VALIDATION_FAILED` |
+| `POST /api/public/area-requests` | 판매처 없는 상권 × 메뉴의 조사 요청(`{visitorId, areaSlug, menuSlug}`, 로그인·CSRF 불필요). 형식 오류만 400 `VALIDATION_FAILED`, 나머지는 저장 여부와 상관없이 204. 한도: 방문자·상권 × 메뉴마다 30일 1건, 방문자당 24시간 10건, 접속 주소당 1시간 10건, 전체 시간당 300건. 요청은 395일 뒤 지운다 |
 | `GET /api/public/areas/{slug}/stores` | 제보 폼에서 고를 상권의 공개 매장 목록(`[{id, name}]`) |
-| `GET /api/admin/reports` | 검수할 제보 묶음(`pending`)과 처리한 묶음 최근 50개(`recent`) |
+| `GET /api/admin/reports` | 검수할 제보 묶음(`pending`)과 처리한 묶음 최근 50개(`recent`). 항목의 `changeField`는 `CHANGE` 제보에만 있고 그 밖에는 null |
 | `POST /api/admin/reports/decision` | 제보 묶음 승인·반려(`{key, action, reason?, storeId?}`). 승인해도 공개 정보는 바뀌지 않고 조사 재확인 대상만 남는다. 400 `STORE_REQUIRED`·`STORE_NOT_SURVEYABLE`(영업 중인 개인 매장이 아님)·`MENU_ARCHIVED`, 409 `ALREADY_DECIDED` |
 
 변경 요청에는 `X-XSRF-TOKEN` 헤더가 필요하다. 오류 응답은 `{code, message}` 형식이다.

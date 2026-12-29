@@ -47,6 +47,26 @@ class UsageEventCleanupTest extends IntegrationTest {
 				.containsExactly(kept).doesNotContain(old);
 	}
 
+	@Test
+	void deletesOnlyAreaRequestsOlderThan395Days() {
+		int area = PublicFixtures.area(jdbc, "seongsu", "성수", 37.5446, 127.0557);
+		int menu = PublicFixtures.menu(jdbc, "meringue", "머랭", "TRENDING");
+		insertRequest(area, menu, 396);
+		UUID kept = insertRequest(area, menu, 394);
+
+		job.cleanUp();
+
+		assertThat(jdbc.queryForList("select visitor_id from area_requests", UUID.class))
+				.containsExactly(kept);
+	}
+
+	private UUID insertRequest(int areaId, int menuId, int daysAgo) {
+		UUID visitor = UUID.randomUUID();
+		jdbc.update("insert into area_requests(area_id, menu_id, visitor_id, created_at) values (?, ?, ?, ?)",
+				areaId, menuId, visitor, NOW.minus(Duration.ofDays(daysAgo)).atOffset(ZoneOffset.UTC));
+		return visitor;
+	}
+
 	private UUID insert(int menuId, int daysAgo) {
 		UUID visitor = UUID.randomUUID();
 		jdbc.update("insert into usage_events(visitor_id, event_type, menu_id, created_at) values (?, 'MENU_VIEW', ?, ?)",

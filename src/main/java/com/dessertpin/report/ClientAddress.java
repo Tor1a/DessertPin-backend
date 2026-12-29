@@ -1,12 +1,20 @@
 package com.dessertpin.report;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.Collections;
 
 /** 주소별 한도에 쓸 접속 주소를 정한다. */
 final class ClientAddress {
 
 	private ClientAddress() {
+	}
+
+	static String of(HttpServletRequest request) {
+		// 헤더가 여러 줄이면 뒤에 덧붙인 줄까지 봐야 마지막 값을 알 수 있다.
+		String forwardedFor = String.join(",", Collections.list(request.getHeaders("X-Forwarded-For")));
+		return resolve(request.getRemoteAddr(), forwardedFor);
 	}
 
 	/**
