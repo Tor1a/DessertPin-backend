@@ -68,7 +68,7 @@ public class ReportQueryService {
 				select r.id, r.kind, r.menu_id, m.name as menu_name, r.store_id,
 				       coalesce(s.name, r.store_name) as store_name, r.area_id, a.name as area_name, r.store_link,
 				       r.seen_on, r.evidence_url, r.purchase_mode, r.note, r.visitor_id, r.created_at, r.status,
-				       r.decided_at, r.decision_reason, r.linked_store_id
+				       r.decided_at, r.decision_reason, r.linked_store_id, r.change_field
 				from reports r
 				join menus m on m.id = r.menu_id
 				left join stores s on s.id = r.store_id
@@ -96,10 +96,11 @@ public class ReportQueryService {
 
 	private static Row row(ResultSet rs, int i) throws SQLException {
 		String purchaseMode = rs.getString("purchase_mode");
+		String changeField = rs.getString("change_field");
 		ReportGroup.Item item = new ReportGroup.Item(rs.getLong("id"), rs.getObject("seen_on", LocalDate.class),
 				rs.getString("evidence_url"), rs.getString("store_link"),
 				purchaseMode == null ? null : PurchaseMode.valueOf(purchaseMode), rs.getString("note"),
-				instant(rs, "created_at"));
+				instant(rs, "created_at"), changeField == null ? null : ChangeField.valueOf(changeField));
 		return new Row(ReportService.groupKey(rs), rs.getString("store_name"),
 				rs.getObject("area_id", Integer.class), rs.getString("area_name"),
 				rs.getObject("visitor_id", UUID.class), rs.getString("status"), instant(rs, "decided_at"),

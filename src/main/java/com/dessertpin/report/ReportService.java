@@ -110,7 +110,7 @@ public class ReportService {
 		String storeName = null;
 		Integer areaId = null;
 		String storeLink = null;
-		if (req.kind() == ReportKind.ENDED) {
+		if (req.kind() == ReportKind.ENDED || req.kind() == ReportKind.CHANGE) {
 			if (storeId == null || !places.sellsPublicly(menu.getId(), storeId)) {
 				throw new InvalidReportException();
 			}
@@ -143,11 +143,12 @@ public class ReportService {
 		}
 		jdbc.update("""
 				insert into reports(kind, menu_id, store_id, store_name, area_id, store_link, seen_on, evidence_url,
-				  purchase_mode, note, visitor_id, created_at)
-				values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				  purchase_mode, note, visitor_id, created_at, change_field)
+				values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				""", req.kind().name(), menu.getId(), storeId, storeName, areaId, storeLink, req.seenOn(),
 				blankToNull(req.evidenceUrl()), req.purchaseMode() == null ? null : req.purchaseMode().name(),
-				blankToNull(req.note()), req.visitorId(), now.atOffset(ZoneOffset.UTC));
+				blankToNull(req.note()), req.visitorId(), now.atOffset(ZoneOffset.UTC),
+				req.changeField() == null ? null : req.changeField().name());
 	}
 
 	private boolean isDuplicate(UUID visitorId, String key, Instant now) {

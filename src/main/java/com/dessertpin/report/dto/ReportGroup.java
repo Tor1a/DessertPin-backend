@@ -1,5 +1,6 @@
 package com.dessertpin.report.dto;
 
+import com.dessertpin.report.ChangeField;
 import com.dessertpin.report.ReportKind;
 import com.dessertpin.survey.PurchaseMode;
 import java.time.Instant;
@@ -13,6 +14,6 @@ public record ReportGroup(String key, ReportKind kind, int menuId, String menuNa
 		Instant decidedAt, String decisionReason, UUID linkedStoreId, List<Item> items) {
 
 	public record Item(long id, LocalDate seenOn, String evidenceUrl, String storeLink, PurchaseMode purchaseMode,
-			String note, Instant createdAt) {
+			String note, Instant createdAt, ChangeField changeField) {
 	}
 }
