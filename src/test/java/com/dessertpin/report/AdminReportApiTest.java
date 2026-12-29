@@ -1,6 +1,7 @@
 package com.dessertpin.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,11 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.dessertpin.report.dto.ReportDecisionRequest;
+import com.dessertpin.report.dto.ReportGroup;
 import com.dessertpin.support.AdminLogin;
 import com.dessertpin.support.DbCleaner;
 import com.dessertpin.support.IntegrationTest;
 import com.dessertpin.support.MutableClock;
 import com.dessertpin.support.PublicFixtures;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -21,6 +25,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 class AdminReportApiTest extends IntegrationTest {
@@ -41,6 +49,8 @@ class AdminReportApiTest extends IntegrationTest {
 	@Autowired JdbcTemplate jdbc;
 	@Autowired MutableClock clock;
 	@Autowired JsonMapper json;
+	@Autowired ReportDecisionService decisions;
+	@Autowired TransactionTemplate transactions;
 
 	AdminLogin admin;
 	int area;
@@ -276,6 +286,56 @@ class AdminReportApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.code").value("ALREADY_DECIDED"));
 
 		assertThat(statuses()).containsExactly("ACCEPTED");
+	}
+
+	@Test
+	void groupWithExpandedLongNameCanBeDecided() throws Exception {
+		// NFKC는 U+FDFA 한 글자를 여러 글자로 풀어, 50자 이름의 키가 수백 자가 된다.
+		String name = "\uFDFA".repeat(50);
+		named(name, Duration.ofDays(1));
+		String listed = list().andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+		String key = json.readTree(listed).get("pending").get(0).get("key").asString();
+		assertThat(key.length()).isGreaterThan(700);
+
+		reject(key).andExpect(status().isOk()).andExpect(jsonPath("$.storeName").value(name));
+
+		assertThat(statuses()).containsExactly("REJECTED");
+	}
+
+	@Test
+	void concurrentSecondDecisionIs409() throws Exception {
+		ended(Duration.ofDays(1));
+		ReportDecisionRequest request = new ReportDecisionRequest(endedKey(), ReportDecisionRequest.Action.ACCEPT, null,
+				null);
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			// 첫 처리를 커밋하기 전에 두 번째 처리를 시작해, 두 번째가 잠금을 기다리게 만든다.
+			Future<ReportGroup> second = transactions.execute(tx -> {
+				decisions.decide(request);
+				Future<ReportGroup> other = executor.submit(() -> decisions.decide(request));
+				awaitLockWait();
+				return other;
+			});
+
+			assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS)).cause()
+					.isInstanceOfSatisfying(ReportDecisionException.class,
+							e -> assertThat(e.getCode()).isEqualTo("ALREADY_DECIDED"));
+		}
+	}
+
+	private void awaitLockWait() {
+		Instant deadline = Instant.now().plusSeconds(10);
+		// 이 연결은 첫 처리의 트랜잭션 안이므로 통계 스냅숏을 비워야 새 상태가 보인다.
+		while (Instant.now().isBefore(deadline)) {
+			jdbc.execute("select pg_stat_clear_snapshot()");
+			if (jdbc.queryForObject("""
+					select count(*) from pg_stat_activity
+					where datname = current_database() and wait_event_type = 'Lock'
+					""", Integer.class) > 0) {
+				return;
+			}
+			Thread.onSpinWait();
+		}
+		throw new AssertionError("두 번째 처리가 잠금을 기다리지 않았다");
 	}
 
 	@Test

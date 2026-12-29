@@ -38,13 +38,9 @@ public class ReportDecisionService {
 		List<Pending> pending = jdbc.query("""
 				select id, kind, menu_id, store_id, store_name, area_id from reports
 				where status = 'PENDING' order by id for update
-				""", (rs, i) -> {
-			ReportKind kind = ReportKind.valueOf(rs.getString("kind"));
-			int menuId = rs.getInt("menu_id");
-			UUID storeId = rs.getObject("store_id", UUID.class);
-			return new Pending(rs.getLong("id"), ReportService.groupKey(kind, menuId, storeId,
-					rs.getString("store_name"), rs.getObject("area_id", Integer.class)), kind, menuId, storeId);
-		}).stream().filter(report -> report.key().equals(request.key())).toList();
+				""", (rs, i) -> new Pending(rs.getLong("id"), ReportService.groupKey(rs),
+				ReportKind.valueOf(rs.getString("kind")), rs.getInt("menu_id"), rs.getObject("store_id", UUID.class)))
+				.stream().filter(report -> report.key().equals(request.key())).toList();
 		if (pending.isEmpty()) {
 			throw ReportDecisionException.alreadyDecided();
 		}

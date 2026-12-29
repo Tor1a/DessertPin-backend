@@ -49,7 +49,7 @@ public class ReportQueryService {
 		return groups("r.id in (" + placeholders + ")", ids.toArray()).getFirst();
 	}
 
-	private record Row(String storeName, Integer areaId, String areaName, UUID visitorId, String status,
+	private record Row(String key, String storeName, Integer areaId, String areaName, UUID visitorId, String status,
 			Instant decidedAt, String decisionReason, UUID linkedStoreId, UUID storeId, ReportKind kind, int menuId,
 			String menuName, ReportGroup.Item item) {
 	}
@@ -73,8 +73,7 @@ public class ReportQueryService {
 				""".formatted(condition), ReportQueryService::row, args);
 		return rows.stream()
 				.collect(Collectors.groupingBy(
-						row -> new GroupId(ReportService.groupKey(row.kind(), row.menuId(), row.storeId(),
-								row.storeName(), row.areaId()), row.decidedAt()),
+						row -> new GroupId(row.key(), row.decidedAt()),
 						LinkedHashMap::new, Collectors.toList()))
 				.entrySet().stream()
 				.map(entry -> toGroup(entry.getKey(), entry.getValue()))
@@ -96,7 +95,8 @@ public class ReportQueryService {
 				rs.getString("evidence_url"), rs.getString("store_link"),
 				purchaseMode == null ? null : PurchaseMode.valueOf(purchaseMode), rs.getString("note"),
 				instant(rs, "created_at"));
-		return new Row(rs.getString("store_name"), rs.getObject("area_id", Integer.class), rs.getString("area_name"),
+		return new Row(ReportService.groupKey(rs), rs.getString("store_name"),
+				rs.getObject("area_id", Integer.class), rs.getString("area_name"),
 				rs.getObject("visitor_id", UUID.class), rs.getString("status"), instant(rs, "decided_at"),
 				rs.getString("decision_reason"), rs.getObject("linked_store_id", UUID.class),
 				rs.getObject("store_id", UUID.class), ReportKind.valueOf(rs.getString("kind")), rs.getInt("menu_id"),

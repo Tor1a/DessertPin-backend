@@ -6,6 +6,8 @@ import com.dessertpin.common.HourlyCap;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuService;
 import com.dessertpin.place.PlaceQueryRepository;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
@@ -68,6 +70,13 @@ public class ReportService {
 	public static String groupKey(ReportKind kind, int menuId, UUID storeId, String storeName, Integer areaId) {
 		String target = storeId != null ? "s:" + storeId : "n:" + areaId + ":" + normalizeName(storeName);
 		return kind.name() + ":" + menuId + ":" + target;
+	}
+
+	/** kind, menu_id, store_id, store_name, area_id 열을 담은 reports 행의 묶음 키. */
+	static String groupKey(ResultSet rs) throws SQLException {
+		return groupKey(ReportKind.valueOf(rs.getString("kind")), rs.getInt("menu_id"),
+				rs.getObject("store_id", UUID.class), rs.getString("store_name"),
+				rs.getObject("area_id", Integer.class));
 	}
 
 	private static String normalizeName(String name) {
@@ -136,8 +145,7 @@ public class ReportService {
 		return jdbc.query("""
 				select kind, menu_id, store_id, store_name, area_id from reports
 				where visitor_id = ? and created_at > ?
-				""", (rs, i) -> groupKey(ReportKind.valueOf(rs.getString("kind")), rs.getInt("menu_id"),
-				rs.getObject("store_id", UUID.class), rs.getString("store_name"), rs.getObject("area_id", Integer.class)),
+				""", (rs, i) -> groupKey(rs),
 				visitorId, now.minus(DUPLICATE_WINDOW).atOffset(ZoneOffset.UTC)).contains(key);
 	}
 
