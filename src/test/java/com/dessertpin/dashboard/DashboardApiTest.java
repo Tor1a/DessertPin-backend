@@ -227,7 +227,7 @@ class DashboardApiTest extends IntegrationTest {
 		for (int i = 0; i < 3; i++) {
 			areaView(UUID.randomUUID(), mapo, da, 0, recent);
 		}
-		// 방문자 2명, 4회: 조회 수가 많아 같은 방문자 수 중 먼저
+		// 방문자 2명, 4회: 조회 수는 순서에 영향이 없다
 		areaView(repeat, mapo, na, 0, recent);
 		areaView(repeat, mapo, na, 0, recent);
 		areaView(repeat, mapo, na, 0, recent);
@@ -245,12 +245,78 @@ class DashboardApiTest extends IntegrationTest {
 
 		dashboard()
 				.andExpect(jsonPath("$.noStoreViews.top[*].areaSlug",
-						contains("mapo", "mapo", "gangnam", "gangnam", "mapo")))
-				.andExpect(jsonPath("$.noStoreViews.top[*].menuSlug", contains("da", "na", "ga", "da", "ga")))
+						contains("mapo", "gangnam", "gangnam", "mapo", "mapo")))
+				.andExpect(jsonPath("$.noStoreViews.top[*].menuSlug", contains("da", "ga", "da", "ga", "na")))
 				.andExpect(jsonPath("$.noStoreViews.top[*].visitors", contains(3, 2, 2, 2, 2)))
-				.andExpect(jsonPath("$.noStoreViews.top[*].views", contains(3, 4, 2, 2, 2)))
+				.andExpect(jsonPath("$.noStoreViews.top[*].views", contains(3, 2, 2, 2, 4)))
+				.andExpect(jsonPath("$.noStoreViews.top[*].requesters", contains(0, 0, 0, 0, 0)))
 				.andExpect(jsonPath("$.noStoreViews.top[0].areaName").value("마포"))
 				.andExpect(jsonPath("$.noStoreViews.top[0].menuName").value("다과자"));
+	}
+
+	@Test
+	void noStoreRowsMergeViewsAndRequests() throws Exception {
+		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		int menu = PublicFixtures.menu(jdbc, "ga", "가과자", "TRENDING");
+		UUID repeat = UUID.randomUUID();
+		areaView(repeat, area, menu, 0, NOW.minus(Duration.ofDays(1)));
+		areaView(repeat, area, menu, 0, NOW.minus(Duration.ofDays(1)));
+		areaRequest(repeat, area, menu, NOW.minus(Duration.ofDays(1)));
+		areaRequest(repeat, area, menu, NOW.minus(Duration.ofDays(2)));
+		areaRequest(UUID.randomUUID(), area, menu, NOW.minus(Duration.ofDays(30)).plusSeconds(1));
+		areaRequest(UUID.randomUUID(), area, menu, NOW.minus(Duration.ofDays(30)).minusSeconds(1));
+
+		dashboard()
+				.andExpect(jsonPath("$.noStoreViews.top.length()").value(1))
+				.andExpect(jsonPath("$.noStoreViews.top[0].requesters").value(2))
+				.andExpect(jsonPath("$.noStoreViews.top[0].views").value(2))
+				.andExpect(jsonPath("$.noStoreViews.top[0].visitors").value(1));
+	}
+
+	@Test
+	void requestsOnlyRowWhenNoViews() throws Exception {
+		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		int asked = PublicFixtures.menu(jdbc, "asked", "요청", "ARCHIVED");
+		int old = PublicFixtures.menu(jdbc, "old", "오래", "TRENDING");
+		int candidate = PublicFixtures.menu(jdbc, "hubo", "후보", "CANDIDATE");
+		int sold = PublicFixtures.menu(jdbc, "sold", "판매", "TRENDING");
+		Instant recent = NOW.minus(Duration.ofDays(20));
+		areaRequest(UUID.randomUUID(), area, asked, recent);
+		areaRequest(UUID.randomUUID(), area, old, NOW.minus(Duration.ofDays(31)));
+		areaRequest(UUID.randomUUID(), area, candidate, recent);
+		// 요청한 뒤 판매처가 생긴 곳은 뺀다.
+		areaRequest(UUID.randomUUID(), area, sold, recent);
+		PublicFixtures.sell(jdbc, PublicFixtures.publicStore(jdbc, "가게", 37.5, 126.9, area), sold, null, "1 day");
+
+		dashboard()
+				.andExpect(jsonPath("$.noStoreViews.top[*].menuSlug", contains("asked")))
+				.andExpect(jsonPath("$.noStoreViews.top[0].areaSlug").value("mapo"))
+				.andExpect(jsonPath("$.noStoreViews.top[0].areaName").value("마포"))
+				.andExpect(jsonPath("$.noStoreViews.top[0].menuName").value("요청"))
+				.andExpect(jsonPath("$.noStoreViews.top[0].requesters").value(1))
+				.andExpect(jsonPath("$.noStoreViews.top[0].views").value(0))
+				.andExpect(jsonPath("$.noStoreViews.top[0].visitors").value(0))
+				.andExpect(jsonPath("$.noStoreViews.recordingSince").value(nullValue()));
+	}
+
+	@Test
+	void orderedByRequestersThenVisitors() throws Exception {
+		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		int viewed = PublicFixtures.menu(jdbc, "viewed", "가조회", "TRENDING");
+		int one = PublicFixtures.menu(jdbc, "one", "나요청", "TRENDING");
+		int both = PublicFixtures.menu(jdbc, "both", "다둘다", "TRENDING");
+		int two = PublicFixtures.menu(jdbc, "two", "라요청", "TRENDING");
+		Instant recent = NOW.minus(Duration.ofDays(1));
+		for (int i = 0; i < 3; i++) {
+			areaView(UUID.randomUUID(), area, viewed, 0, recent);
+		}
+		areaRequest(UUID.randomUUID(), area, one, recent);
+		areaRequest(UUID.randomUUID(), area, both, recent);
+		areaView(UUID.randomUUID(), area, both, 0, recent);
+		areaRequest(UUID.randomUUID(), area, two, recent);
+		areaRequest(UUID.randomUUID(), area, two, recent);
+
+		dashboard().andExpect(jsonPath("$.noStoreViews.top[*].menuSlug", contains("two", "both", "one", "viewed")));
 	}
 
 	@Test
@@ -466,6 +532,11 @@ class DashboardApiTest extends IntegrationTest {
 		jdbc.update("insert into usage_events(visitor_id, event_type, menu_id, area_id, public_store_count, created_at) "
 				+ "values (?, 'AREA_MENU_VIEW', ?, ?, ?, ?)", visitorId, menuId, areaId, storeCount,
 				at.atOffset(ZoneOffset.UTC));
+	}
+
+	private void areaRequest(UUID visitorId, int areaId, int menuId, Instant at) {
+		jdbc.update("insert into area_requests(area_id, menu_id, visitor_id, created_at) values (?, ?, ?, ?)",
+				areaId, menuId, visitorId, at.atOffset(ZoneOffset.UTC));
 	}
 
 	private void discovery(String term, int recentPosts) {

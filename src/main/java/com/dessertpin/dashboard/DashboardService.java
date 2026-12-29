@@ -39,6 +39,7 @@ public class DashboardService {
 	private static final int TOP_RISING_UNSURVEYED = 5;
 	private static final Duration TREND_FRESHNESS = Duration.ofDays(7);
 	private static final Duration NO_STORE_VIEW_WINDOW = Duration.ofDays(7);
+	private static final Duration AREA_REQUEST_WINDOW = Duration.ofDays(30);
 
 	private final SurveyQueryService surveys;
 	private final MenuRepository menus;
@@ -131,27 +132,45 @@ public class DashboardService {
 		return new DashboardResponse.Searches(unmatched.size(), withCandidates);
 	}
 
-	/** 후보로 되돌아간 메뉴는 공개 화면이 없으므로 뺀다. */
+	/** 판매처 없는 조회와 조사 요청을 상권×메뉴로 합친다. 후보로 되돌아간 메뉴는 공개 화면이 없으므로 뺀다. */
 	private DashboardResponse.NoStoreViews noStoreViews() {
 		// 메뉴가 없는 행(관심 저장·해제)은 조회 기록이 아니다.
 		Timestamp first = jdbc.queryForObject("select min(created_at) from usage_events where menu_id is not null",
 				Timestamp.class);
+		Instant now = clock.instant();
+		// 요청은 지금 공개 판매처가 생긴 곳이면 세지 않는다.
 		List<DashboardResponse.NoStoreView> top = jdbc.query("""
+				with views as (
+				  select area_id, menu_id, count(*) as views, count(distinct visitor_id) as visitors
+				  from usage_events
+				  where event_type = 'AREA_MENU_VIEW' and public_store_count = 0 and created_at > ?
+				  group by area_id, menu_id
+				), requests as (
+				  select r.area_id, r.menu_id, count(distinct r.visitor_id) as requesters
+				  from area_requests r
+				  where r.created_at > ?
+				    and not exists (
+				      select 1 from public_store_menus v
+				      join store_areas sa on sa.store_id = v.store_id
+				      where v.menu_id = r.menu_id and sa.area_id = r.area_id)
+				  group by r.area_id, r.menu_id
+				)
 				select a.slug as area_slug, a.name as area_name, m.slug as menu_slug, m.name as menu_name,
-				       count(*) as views, count(distinct e.visitor_id) as visitors
-				from usage_events e
-				join areas a on a.id = e.area_id
-				join menus m on m.id = e.menu_id
-				where e.event_type = 'AREA_MENU_VIEW' and e.public_store_count = 0
-				  and e.created_at > ? and m.status <> 'CANDIDATE'
-				group by a.id, m.id
-				order by visitors desc, views desc, a.name, m.name
+				       coalesce(e.views, 0) as views, coalesce(e.visitors, 0) as visitors,
+				       coalesce(r.requesters, 0) as requesters
+				from views e
+				full join requests r using (area_id, menu_id)
+				join areas a on a.id = area_id
+				join menus m on m.id = menu_id
+				where m.status <> 'CANDIDATE'
+				order by requesters desc, visitors desc, a.name, m.name
 				limit ?
 				""",
 				(rs, i) -> new DashboardResponse.NoStoreView(rs.getString("area_slug"), rs.getString("area_name"),
 						rs.getString("menu_slug"), rs.getString("menu_name"), rs.getInt("views"),
-						rs.getInt("visitors")),
-				clock.instant().minus(NO_STORE_VIEW_WINDOW).atOffset(ZoneOffset.UTC), TOP_NO_STORE_VIEWS);
+						rs.getInt("visitors"), rs.getInt("requesters")),
+				now.minus(NO_STORE_VIEW_WINDOW).atOffset(ZoneOffset.UTC),
+				now.minus(AREA_REQUEST_WINDOW).atOffset(ZoneOffset.UTC), TOP_NO_STORE_VIEWS);
 		return new DashboardResponse.NoStoreViews(first == null ? null : first.toInstant(), top);
 	}
 }

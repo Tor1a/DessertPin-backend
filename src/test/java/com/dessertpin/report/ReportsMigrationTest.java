@@ -1,10 +1,13 @@
 package com.dessertpin.report;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dessertpin.support.IntegrationTest;
+import com.dessertpin.support.PublicFixtures;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -37,5 +40,45 @@ class ReportsMigrationTest extends IntegrationTest {
 		assertThatThrownBy(() -> jdbc.update(
 				"insert into reports(kind, menu_id, visitor_id) values ('NEW_STORE', ?, gen_random_uuid())", menu))
 				.hasMessageContaining("violates check constraint");
+	}
+
+	@Test
+	void changeFieldRequiredForChangeKind() {
+		int menu = menu("v18-a");
+		assertThatCode(() -> report(menu, "CHANGE", "PRICE")).doesNotThrowAnyException();
+
+		assertThatThrownBy(() -> report(menu, "CHANGE", null)).hasMessageContaining("violates check constraint");
+	}
+
+	@Test
+	void changeFieldOnlyForChangeKind() {
+		assertThatThrownBy(() -> report(menu("v18-b"), "ENDED", "PRICE"))
+				.hasMessageContaining("violates check constraint");
+	}
+
+	@Test
+	void unknownChangeFieldIsRejected() {
+		assertThatThrownBy(() -> report(menu("v18-c"), "CHANGE", "NAME"))
+				.hasMessageContaining("violates check constraint");
+	}
+
+	@Test
+	void rechecksAcceptChangeKind() {
+		int menu = menu("v18-d");
+		UUID store = PublicFixtures.publicStore(jdbc, "v18", 37.5, 126.8);
+
+		assertThatCode(() -> jdbc.update(
+				"insert into store_rechecks(store_id, menu_id, requested_at, source_kind) values (?, ?, now(), 'CHANGE')",
+				store, menu)).doesNotThrowAnyException();
+	}
+
+	private int menu(String slug) {
+		return jdbc.queryForObject("insert into menus(slug, name, status) values (?, ?, 'CANDIDATE') returning id",
+				Integer.class, slug, slug);
+	}
+
+	private void report(int menu, String kind, String changeField) {
+		jdbc.update("insert into reports(kind, change_field, menu_id, store_name, visitor_id) "
+				+ "values (?, ?, ?, 'x', gen_random_uuid())", kind, changeField, menu);
 	}
 }

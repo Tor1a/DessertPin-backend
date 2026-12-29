@@ -85,10 +85,15 @@ public class ReportService {
 		return INVISIBLE.matcher(nfkc).replaceAll("").toLowerCase(Locale.ROOT);
 	}
 
+	/** 관리자와 봇의 요청은 저장하지 않는다. */
+	static boolean ignored(boolean admin, String userAgent) {
+		return admin || (userAgent != null && BOT.matcher(userAgent).find());
+	}
+
 	/** 값이 맞지 않으면 InvalidReportException. 도배로 보는 요청은 조용히 버린다. */
 	@Transactional
 	public void record(ReportRequest req, boolean admin, String userAgent, String address) {
-		if (admin || (userAgent != null && BOT.matcher(userAgent).find())) {
+		if (ignored(admin, userAgent)) {
 			return;
 		}
 		// 보관한 메뉴는 공개 페이지가 남아 있어도 조사 대상이 아니라 제보를 받지 않는다.
