@@ -133,7 +133,9 @@ public class DashboardService {
 
 	/** 후보로 되돌아간 메뉴는 공개 화면이 없으므로 뺀다. */
 	private DashboardResponse.NoStoreViews noStoreViews() {
-		Timestamp first = jdbc.queryForObject("select min(created_at) from usage_events", Timestamp.class);
+		// 메뉴가 없는 행(관심 저장·해제)은 조회 기록이 아니다.
+		Timestamp first = jdbc.queryForObject("select min(created_at) from usage_events where menu_id is not null",
+				Timestamp.class);
 		List<DashboardResponse.NoStoreView> top = jdbc.query("""
 				select a.slug as area_slug, a.name as area_name, m.slug as menu_slug, m.name as menu_name,
 				       count(*) as views, count(distinct e.visitor_id) as visitors

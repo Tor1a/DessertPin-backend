@@ -1,6 +1,7 @@
 package com.dessertpin.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -331,6 +333,47 @@ class UsageEventApiTest extends IntegrationTest {
 	void oversizedSlugIsRejected() throws Exception {
 		rejected(body("menuSlug", "a".repeat(101)));
 		rejected(body("type", "AREA_MENU_VIEW", "areaSlug", "a".repeat(101)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "FAVORITE_ADD", "FAVORITE_REMOVE" })
+	void favoriteAddStoredWithoutTarget(String type) throws Exception {
+		accepted(event(body("type", type, "areaSlug", "sinjung", "storeId", seller())));
+
+		assertThat(row()).containsEntry("event_type", type).containsEntry("menu_id", null)
+				.containsEntry("area_id", null).containsEntry("store_id", null)
+				.containsEntry("public_store_count", null);
+	}
+
+	@Test
+	void favoriteRemoveWithoutMenuSlug() throws Exception {
+		accepted(event(body("type", "FAVORITE_REMOVE", "menuSlug", null)));
+
+		assertThat(row()).containsEntry("event_type", "FAVORITE_REMOVE").containsEntry("menu_id", null);
+	}
+
+	/** 대상을 저장하지 않으므로 방문자·종류가 같으면 같은 행동으로 본다. */
+	@Test
+	void sameFavoriteEventWithin30MinutesIsStoredOnce() throws Exception {
+		accepted(event(body("type", "FAVORITE_ADD")));
+		accepted(event(body("type", "FAVORITE_ADD", "menuSlug", null)));
+		accepted(event(body("type", "FAVORITE_REMOVE")));
+
+		assertThat(count()).isEqualTo(2);
+	}
+
+	@Test
+	void menuViewStillRequiresMenuSlug() throws Exception {
+		rejected(body("menuSlug", null));
+		rejected(body("menuSlug", " "));
+	}
+
+	@Test
+	void databaseRequiresMenuForOtherTypes() {
+		assertThatThrownBy(() -> jdbc.update(
+				"insert into usage_events(visitor_id, event_type) values (?, 'MENU_VIEW')", visitor))
+				.isInstanceOf(DataIntegrityViolationException.class)
+				.hasMessageContaining("usage_events_menu_required");
 	}
 
 	@Test
