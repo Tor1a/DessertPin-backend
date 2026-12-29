@@ -178,6 +178,15 @@ class PublicReportApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void archivedMenuIs400() throws Exception {
+		jdbc.update("update menus set status = 'ARCHIVED' where id = ?", menu);
+
+		rejected(body());
+		rejected(body("kind", "ENDED", "storeId", seller));
+		rejected(named("새 가게"));
+	}
+
+	@Test
 	void endedRequiresPublicOffering() throws Exception {
 		rejected(body("kind", "ENDED", "storeId", null));
 		rejected(body("kind", "ENDED"));

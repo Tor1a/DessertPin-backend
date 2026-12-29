@@ -1,7 +1,10 @@
 package com.dessertpin.report;
 
+import com.dessertpin.menu.MenuRepository;
+import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.report.dto.ReportDecisionRequest;
 import com.dessertpin.report.dto.ReportGroup;
+import com.dessertpin.store.Store;
 import com.dessertpin.store.StoreNotFoundException;
 import com.dessertpin.store.StoreRepository;
 import java.time.Clock;
@@ -22,6 +25,7 @@ public class ReportDecisionService {
 	private final JdbcTemplate jdbc;
 	private final Clock clock;
 	private final StoreRepository stores;
+	private final MenuRepository menus;
 	private final ReportQueryService query;
 
 	private record Pending(long id, String key, ReportKind kind, int menuId, UUID storeId) {
@@ -47,6 +51,9 @@ public class ReportDecisionService {
 
 		Pending target = pending.getFirst();
 		UUID linkedStoreId = accept ? targetStore(target, request) : null;
+		if (accept && menus.findById(target.menuId()).orElseThrow().getStatus() == MenuStatus.ARCHIVED) {
+			throw ReportDecisionException.menuArchived();
+		}
 		Instant now = Instant.now(clock);
 		for (Pending report : pending) {
 			jdbc.update("""
@@ -65,17 +72,16 @@ public class ReportDecisionService {
 		return query.group(pending.stream().map(Pending::id).toList());
 	}
 
-	/** 제보에 매장이 있으면 그 매장, 없으면 관리자가 고른 매장. */
+	/** 제보에 매장이 있으면 그 매장, 없으면 관리자가 고른 매장. 조사 화면에 나오지 않는 매장은 재확인을 지울 수 없어 받지 않는다. */
 	private UUID targetStore(Pending report, ReportDecisionRequest request) {
-		if (report.storeId() != null) {
-			return report.storeId();
-		}
-		if (request.storeId() == null) {
+		UUID storeId = report.storeId() != null ? report.storeId() : request.storeId();
+		if (storeId == null) {
 			throw ReportDecisionException.storeRequired();
 		}
-		if (!stores.existsById(request.storeId())) {
-			throw new StoreNotFoundException(request.storeId());
+		Store store = stores.findById(storeId).orElseThrow(() -> new StoreNotFoundException(storeId));
+		if (!store.isSurveyable()) {
+			throw ReportDecisionException.storeNotSurveyable();
 		}
-		return request.storeId();
+		return storeId;
 	}
 }

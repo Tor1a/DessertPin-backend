@@ -24,6 +24,16 @@ public class ReportDecisionException extends RuntimeException {
 		return new ReportDecisionException(HttpStatus.BAD_REQUEST, "STORE_REQUIRED", "연결할 매장을 골라 주세요.");
 	}
 
+	static ReportDecisionException storeNotSurveyable() {
+		return new ReportDecisionException(HttpStatus.BAD_REQUEST, "STORE_NOT_SURVEYABLE",
+				"영업 중인 개인 매장만 승인할 수 있습니다. 승인할 수 없으면 반려해 주세요.");
+	}
+
+	static ReportDecisionException menuArchived() {
+		return new ReportDecisionException(HttpStatus.BAD_REQUEST, "MENU_ARCHIVED",
+				"보관한 메뉴의 제보는 승인할 수 없습니다. 반려해 주세요.");
+	}
+
 	static ReportDecisionException alreadyDecided() {
 		return new ReportDecisionException(HttpStatus.CONFLICT, "ALREADY_DECIDED", "이미 처리한 제보입니다.");
 	}

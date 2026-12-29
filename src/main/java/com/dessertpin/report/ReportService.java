@@ -5,6 +5,7 @@ import com.dessertpin.area.AreaRepository;
 import com.dessertpin.common.HourlyCap;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuService;
+import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.place.PlaceQueryRepository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -90,7 +91,10 @@ public class ReportService {
 		if (admin || (userAgent != null && BOT.matcher(userAgent).find())) {
 			return;
 		}
-		Menu menu = menus.findPublicBySlug(req.menuSlug()).orElseThrow(InvalidReportException::new);
+		// 보관한 메뉴는 공개 페이지가 남아 있어도 조사 대상이 아니라 제보를 받지 않는다.
+		Menu menu = menus.findPublicBySlug(req.menuSlug())
+				.filter(m -> m.getStatus() != MenuStatus.ARCHIVED)
+				.orElseThrow(InvalidReportException::new);
 		Instant now = Instant.now(clock);
 		LocalDate today = LocalDate.ofInstant(now, KST);
 		if (req.seenOn() != null

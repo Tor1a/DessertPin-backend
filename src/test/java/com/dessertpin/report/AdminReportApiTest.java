@@ -31,6 +31,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -246,6 +248,37 @@ class AdminReportApiTest extends IntegrationTest {
 
 		assertThat(statuses()).containsExactly("PENDING");
 		assertThat(count("store_rechecks")).isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "store_type = 'CHAIN'", "store_type = 'UNKNOWN'", "status = 'TEMP_CLOSED'",
+			"status = 'CLOSED'" })
+	void acceptNonSurveyableStoreIs400(String change) throws Exception {
+		// 제보의 매장이든 관리자가 고른 매장이든 조사 화면에 나오지 않으면 승인하지 않는다.
+		ended(Duration.ofDays(1));
+		named("새 가게", Duration.ofDays(1));
+		jdbc.update("update stores set " + change + " where id = ?", store);
+
+		accept(endedKey()).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("STORE_NOT_SURVEYABLE"));
+		decide("key", namedKey("새 가게"), "action", "ACCEPT", "storeId", store).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("STORE_NOT_SURVEYABLE"));
+
+		assertThat(statuses()).containsExactly("PENDING", "PENDING");
+		assertThat(count("store_rechecks")).isZero();
+		reject(endedKey()).andExpect(status().isOk());
+	}
+
+	@Test
+	void acceptArchivedMenuIs400() throws Exception {
+		ended(Duration.ofDays(1));
+		jdbc.update("update menus set status = 'ARCHIVED' where id = ?", menu);
+
+		accept(endedKey()).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MENU_ARCHIVED"));
+
+		assertThat(statuses()).containsExactly("PENDING");
+		assertThat(count("store_rechecks")).isZero();
+		reject(endedKey()).andExpect(status().isOk());
 	}
 
 	@Test
