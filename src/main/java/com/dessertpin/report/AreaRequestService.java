@@ -5,6 +5,7 @@ import com.dessertpin.area.AreaRepository;
 import com.dessertpin.common.HourlyCap;
 import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuService;
+import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.place.PlaceQueryRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -59,7 +60,9 @@ public class AreaRequestService {
 		if (ReportService.ignored(admin, userAgent)) {
 			return;
 		}
-		Optional<Menu> menu = menus.findPublicBySlug(req.menuSlug());
+		// 제보처럼 보관한 메뉴는 조사 대상이 아니다.
+		Optional<Menu> menu = menus.findPublicBySlug(req.menuSlug())
+				.filter(m -> m.getStatus() != MenuStatus.ARCHIVED);
 		Optional<Area> area = areas.findBySlug(req.areaSlug());
 		if (menu.isEmpty() || area.isEmpty()) {
 			return;

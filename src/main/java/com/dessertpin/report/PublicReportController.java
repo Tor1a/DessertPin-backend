@@ -2,7 +2,6 @@ package com.dessertpin.report;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.util.Collections;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -25,10 +24,8 @@ class PublicReportController {
 	ResponseEntity<Void> report(@Valid @RequestBody ReportRequest request, Authentication authentication,
 			@RequestHeader(name = HttpHeaders.USER_AGENT, required = false) String userAgent,
 			HttpServletRequest servletRequest) {
-		// 헤더가 여러 줄이면 뒤에 덧붙인 줄까지 봐야 마지막 값을 알 수 있다.
-		String forwardedFor = String.join(",", Collections.list(servletRequest.getHeaders("X-Forwarded-For")));
 		service.record(request, authentication != null, userAgent,
-				ClientAddress.resolve(servletRequest.getRemoteAddr(), forwardedFor));
+				ClientAddress.of(servletRequest));
 		return ResponseEntity.noContent().build();
 	}
 }

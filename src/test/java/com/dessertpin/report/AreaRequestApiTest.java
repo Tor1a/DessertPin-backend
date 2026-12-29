@@ -223,6 +223,15 @@ class AreaRequestApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void archivedMenuIgnored() throws Exception {
+		jdbc.update("update menus set status = 'ARCHIVED' where id = ?", menu);
+
+		accepted(request(body()));
+
+		assertThat(count()).isZero();
+	}
+
+	@Test
 	void badBody400() throws Exception {
 		for (Map<String, Object> bad : java.util.List.of(body("visitorId", null), body("visitorId", "x"),
 				body("areaSlug", null), body("areaSlug", " "), body("menuSlug", null), body("menuSlug", ""),

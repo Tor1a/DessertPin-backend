@@ -276,7 +276,9 @@ class DashboardApiTest extends IntegrationTest {
 	@Test
 	void requestsOnlyRowWhenNoViews() throws Exception {
 		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
-		int asked = PublicFixtures.menu(jdbc, "asked", "요청", "ARCHIVED");
+		int asked = PublicFixtures.menu(jdbc, "asked", "요청", "TRENDING");
+		// 요청을 받은 뒤 보관한 메뉴는 뺀다.
+		int archived = PublicFixtures.menu(jdbc, "archived", "보관", "ARCHIVED");
 		int old = PublicFixtures.menu(jdbc, "old", "오래", "TRENDING");
 		int candidate = PublicFixtures.menu(jdbc, "hubo", "후보", "CANDIDATE");
 		int sold = PublicFixtures.menu(jdbc, "sold", "판매", "TRENDING");
@@ -284,6 +286,7 @@ class DashboardApiTest extends IntegrationTest {
 		areaRequest(UUID.randomUUID(), area, asked, recent);
 		areaRequest(UUID.randomUUID(), area, old, NOW.minus(Duration.ofDays(31)));
 		areaRequest(UUID.randomUUID(), area, candidate, recent);
+		areaRequest(UUID.randomUUID(), area, archived, recent);
 		// 요청한 뒤 판매처가 생긴 곳은 뺀다.
 		areaRequest(UUID.randomUUID(), area, sold, recent);
 		PublicFixtures.sell(jdbc, PublicFixtures.publicStore(jdbc, "가게", 37.5, 126.9, area), sold, null, "1 day");
@@ -297,6 +300,24 @@ class DashboardApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.noStoreViews.top[0].views").value(0))
 				.andExpect(jsonPath("$.noStoreViews.top[0].visitors").value(0))
 				.andExpect(jsonPath("$.noStoreViews.recordingSince").value(nullValue()));
+	}
+
+	@Test
+	void viewRowStaysWithoutRequestersWhenRequestsExcluded() throws Exception {
+		int area = PublicFixtures.area(jdbc, "mapo", "마포", 37.5, 126.9);
+		int sold = PublicFixtures.menu(jdbc, "sold", "가판매", "TRENDING");
+		int archived = PublicFixtures.menu(jdbc, "archived", "나보관", "ARCHIVED");
+		Instant recent = NOW.minus(Duration.ofDays(1));
+		for (int menu : new int[] { sold, archived }) {
+			areaView(UUID.randomUUID(), area, menu, 0, recent);
+			areaRequest(UUID.randomUUID(), area, menu, recent);
+		}
+		PublicFixtures.sell(jdbc, PublicFixtures.publicStore(jdbc, "가게", 37.5, 126.9, area), sold, null, "1 day");
+
+		dashboard()
+				.andExpect(jsonPath("$.noStoreViews.top[*].menuSlug", contains("sold", "archived")))
+				.andExpect(jsonPath("$.noStoreViews.top[*].requesters", contains(0, 0)))
+				.andExpect(jsonPath("$.noStoreViews.top[*].views", contains(1, 1)));
 	}
 
 	@Test

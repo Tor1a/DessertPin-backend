@@ -138,7 +138,7 @@ public class DashboardService {
 		Timestamp first = jdbc.queryForObject("select min(created_at) from usage_events where menu_id is not null",
 				Timestamp.class);
 		Instant now = clock.instant();
-		// 요청은 지금 공개 판매처가 생긴 곳이면 세지 않는다.
+		// 요청은 보관한 메뉴이거나 지금 공개 판매처가 생긴 곳이면 세지 않는다.
 		List<DashboardResponse.NoStoreView> top = jdbc.query("""
 				with views as (
 				  select area_id, menu_id, count(*) as views, count(distinct visitor_id) as visitors
@@ -148,7 +148,8 @@ public class DashboardService {
 				), requests as (
 				  select r.area_id, r.menu_id, count(distinct r.visitor_id) as requesters
 				  from area_requests r
-				  where r.created_at > ?
+				  join menus rm on rm.id = r.menu_id
+				  where r.created_at > ? and rm.status <> 'ARCHIVED'
 				    and not exists (
 				      select 1 from public_store_menus v
 				      join store_areas sa on sa.store_id = v.store_id
