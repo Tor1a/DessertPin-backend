@@ -23,6 +23,7 @@ import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.photo.InvalidPhotoException;
 import com.dessertpin.report.InvalidReportException;
+import com.dessertpin.report.ReportDecisionException;
 import com.dessertpin.search.decision.SearchDecisionException;
 import com.dessertpin.signal.DuplicateSignalException;
 import com.dessertpin.signal.InsufficientSignalsException;
@@ -73,6 +74,11 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(InvalidReportException.class)
 	ResponseEntity<ApiError> invalidReport(InvalidReportException e) {
 		return ResponseEntity.badRequest().body(new ApiError("VALIDATION_FAILED", e.getMessage()));
+	}
+
+	@ExceptionHandler(ReportDecisionException.class)
+	ResponseEntity<ApiError> reportDecision(ReportDecisionException e) {
+		return ResponseEntity.status(e.getStatus()).body(new ApiError(e.getCode(), e.getMessage()));
 	}
 
 	@ExceptionHandler(InvalidStatusFilterException.class)
