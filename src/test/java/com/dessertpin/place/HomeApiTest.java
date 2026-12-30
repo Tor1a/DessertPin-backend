@@ -137,9 +137,10 @@ class HomeApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void 유행_디저트는_유행_메뉴만_최신순으로_주고_판매_매장_수와_많이_파는_상권을_붙인다() throws Exception {
+	void 유행_디저트는_유행_메뉴만_판매_매장이_많은_순으로_주고_매장_수와_많이_파는_상권을_붙인다() throws Exception {
 		trendingSince("old", "오래된", "TRENDING", 20);
 		trendingSince("new", "새것", "TRENDING", 1);
+		trendingSince("newer", "더새것", "TRENDING", 0);
 		trendingSince("steady", "스테디", "STEADY", 2);
 		int m = jdbc.queryForObject("select id from menus where slug = 'old'", Integer.class);
 		int hongdae = area("hongdae", "홍대");
@@ -160,21 +161,23 @@ class HomeApiTest extends IntegrationTest {
 
 		List<String> slugs = read("$.trending[*].slug");
 
-		assertThat(slugs).containsExactly("new", "old");
-		home().andExpect(jsonPath("$.trending[0].name").value("새것"))
-				.andExpect(jsonPath("$.trending[0].storeCount").value(0))
-				.andExpect(jsonPath("$.trending[0].areas.length()").value(0))
+		// 매장이 많은 순, 매장 수가 같으면 유행 시작 최신순이다.
+		assertThat(slugs).containsExactly("old", "newer", "new");
+		home().andExpect(jsonPath("$.trending[0].name").value("오래된"))
 				.andExpect(jsonPath("$.trending[0].trendingAt").isNotEmpty())
-				.andExpect(jsonPath("$.trending[1].storeCount").value(9))
-				.andExpect(jsonPath("$.trending[1].areaCount").value(4))
-				.andExpect(jsonPath("$.trending[1].areas.length()").value(3))
-				.andExpect(jsonPath("$.trending[1].areas[0].slug").value("hongdae"))
-				.andExpect(jsonPath("$.trending[1].areas[0].name").value("홍대"))
-				.andExpect(jsonPath("$.trending[1].areas[0].storeCount").value(4))
-				.andExpect(jsonPath("$.trending[1].areas[1].slug").value("gangnam"))
-				.andExpect(jsonPath("$.trending[1].areas[1].storeCount").value(3))
-				// 매장 수가 같으면 이름순이다.
-				.andExpect(jsonPath("$.trending[1].areas[2].slug").value("seongsu"));
+				.andExpect(jsonPath("$.trending[0].storeCount").value(9))
+				.andExpect(jsonPath("$.trending[0].areaCount").value(4))
+				.andExpect(jsonPath("$.trending[0].areas.length()").value(3))
+				.andExpect(jsonPath("$.trending[0].areas[0].slug").value("hongdae"))
+				.andExpect(jsonPath("$.trending[0].areas[0].name").value("홍대"))
+				.andExpect(jsonPath("$.trending[0].areas[0].storeCount").value(4))
+				.andExpect(jsonPath("$.trending[0].areas[1].slug").value("gangnam"))
+				.andExpect(jsonPath("$.trending[0].areas[1].storeCount").value(3))
+				// 상권은 매장 수가 같으면 이름순이다.
+				.andExpect(jsonPath("$.trending[0].areas[2].slug").value("seongsu"))
+				.andExpect(jsonPath("$.trending[2].storeCount").value(0))
+				.andExpect(jsonPath("$.trending[2].areaCount").value(0))
+				.andExpect(jsonPath("$.trending[2].areas.length()").value(0));
 	}
 
 	@Test

@@ -154,7 +154,7 @@ public class PlaceQueryRepository {
 				instant(rs, "trending_at")), since.atOffset(ZoneOffset.UTC));
 	}
 
-	/** 유행 메뉴를 유행 시작 최신순(같으면 이름순)으로, 공개 판매 매장 수와 매장이 많은 상권 3곳을 붙여 준다. */
+	/** 유행 메뉴를 공개 판매 매장이 많은 순(같으면 유행 시작 최신순, 이름순)으로, 공개 판매 매장 수와 매장이 많은 상권 3곳을 붙여 준다. */
 	List<TrendingMenu> findTrendingWithStores() {
 		Map<Integer, List<AreaStoreCount>> areasByMenu = new HashMap<>();
 		Map<Integer, Integer> areaCounts = new HashMap<>();
@@ -178,7 +178,7 @@ public class PlaceQueryRepository {
 				       (select count(distinct v.store_id) from public_store_menus v where v.menu_id = m.id) as store_count
 				from menus m
 				where m.status = 'TRENDING'
-				order by m.trending_at desc nulls last, m.name collate "C"
+				order by store_count desc, m.trending_at desc nulls last, m.name collate "C"
 				""", (rs, i) -> {
 			int id = rs.getInt("id");
 			return new TrendingMenu(rs.getString("slug"), rs.getString("name"), instant(rs, "trending_at"),

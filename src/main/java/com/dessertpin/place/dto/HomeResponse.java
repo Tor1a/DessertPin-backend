@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-/** trending은 홈 맨 위의 유행 디저트 목록이다. 유행 시작 최신순. */
+/** trending은 홈 맨 위의 유행 디저트 목록이다. 판매 매장이 많은 순, 같으면 유행 시작 최신순. */
 public record HomeResponse(List<NewlyTrending> newlyTrending, List<AreaArrivals> arrivals, List<MenuRef> tracking,
 		List<TrendingMenu> trending) {
 
