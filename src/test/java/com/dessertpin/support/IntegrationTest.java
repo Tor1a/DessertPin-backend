@@ -11,7 +11,9 @@ import org.springframework.context.annotation.Import;
 		"dessertpin.revalidate.secret=test-revalidate-secret",
 		"dessertpin.trend.schedule-enabled=false",
 		"dessertpin.trend.pause-millis=0",
-		"dessertpin.discovery.schedule-enabled=false"
+		"dessertpin.discovery.schedule-enabled=false",
+		"dessertpin.blog-recheck.schedule-enabled=false",
+		"dessertpin.blog-recheck.delay-ms=0"
 })
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, RevalidatorTestConfiguration.class,
