@@ -82,11 +82,11 @@ public class PlaceQueryRepository {
 				""", Boolean.class, menuId, storeId);
 	}
 
-	/** 공개 중인 개인 매장이고 영업 중인지. 파는 메뉴는 보지 않는다. */
+	/** 공개 중인 개인 매장이나 체인 지점이고 영업 중인지. 파는 메뉴는 보지 않는다. */
 	public boolean isPublicStore(UUID storeId) {
 		return jdbc.queryForObject("""
 				select exists (select 1 from stores
-				where id = ? and is_published and status = 'ACTIVE' and store_type = 'INDEPENDENT')
+				where id = ? and is_published and status = 'ACTIVE' and store_type in ('INDEPENDENT', 'CHAIN'))
 				""", Boolean.class, storeId);
 	}
 
@@ -95,7 +95,7 @@ public class PlaceQueryRepository {
 		return jdbc.query("""
 				select s.id, s.name from stores s
 				join store_areas sa on sa.store_id = s.id
-				where sa.area_id = ? and s.is_published and s.status = 'ACTIVE' and s.store_type = 'INDEPENDENT'
+				where sa.area_id = ? and s.is_published and s.status = 'ACTIVE' and s.store_type in ('INDEPENDENT', 'CHAIN')
 				order by s.name collate "C", s.id
 				""", (rs, i) -> new StoreRef(rs.getObject("id", UUID.class), rs.getString("name")), areaId);
 	}

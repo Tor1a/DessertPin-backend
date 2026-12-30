@@ -84,7 +84,7 @@ public class MenuEvidenceService {
 				.toList();
 	}
 
-	/** 인정된 공급 신호 가운데 조사에서 온 것(store: 키)의 개인 매장 수. */
+	/** 인정된 공급 신호 가운데 조사에서 온 것(store: 키)의 개인 매장·체인 지점 수. */
 	private int newLaunchStoreCount(Integer menuId) {
 		Set<UUID> storeIds = PromotionRule.evaluate(signals.findAllByMenuId(menuId), Instant.now(clock)).judged()
 				.stream()
@@ -96,7 +96,7 @@ public class MenuEvidenceService {
 			return 0;
 		}
 		return jdbc.queryForObject(
-				"select count(*) from stores where store_type = 'INDEPENDENT' and id in (:ids)",
+				"select count(*) from stores where store_type in ('INDEPENDENT', 'CHAIN') and id in (:ids)",
 				new MapSqlParameterSource("ids", storeIds), Integer.class);
 	}
 

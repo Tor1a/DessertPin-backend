@@ -49,7 +49,7 @@ class SurveyDueApiTest extends IntegrationTest {
 		fresh = SurveyFixtures.independentStore(jdbc);
 		overdue = SurveyFixtures.independentStore(jdbc);
 		unchecked = SurveyFixtures.independentStore(jdbc);
-		SurveyFixtures.store(jdbc, "CHAIN", "ACTIVE");
+		SurveyFixtures.store(jdbc, "CONVENIENCE", "ACTIVE");
 		checkedAt(overdue, NOW.minus(Duration.ofDays(8)));
 		checkedAt(fresh, NOW.minus(Duration.ofDays(1)));
 	}

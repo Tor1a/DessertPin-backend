@@ -87,11 +87,19 @@ class SurveyApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void 조사_표는_개인_매장만_보여준다() throws Exception {
+	void 조사_표에_체인_지점도_나온다() throws Exception {
+		UUID chain = SurveyFixtures.store(jdbc, "CHAIN", "ACTIVE");
+		survey("").andExpect(status().isOk())
+				.andExpect(jsonPath("$.stores.length()").value(1))
+				.andExpect(jsonPath("$.stores[0].id").value(chain.toString()));
+	}
+
+	@Test
+	void 조사_표는_개인_매장만_보여준다_편의점과_미분류는_뺀다() throws Exception {
 		UUID indie = SurveyFixtures.independentStore(jdbc);
 		SurveyFixtures.store(jdbc, "UNKNOWN", "ACTIVE");
 		SurveyFixtures.store(jdbc, "INDEPENDENT", "CLOSED");
-		SurveyFixtures.store(jdbc, "CHAIN", "ACTIVE");
+		SurveyFixtures.store(jdbc, "CONVENIENCE", "ACTIVE");
 		survey("").andExpect(status().isOk())
 				.andExpect(jsonPath("$.stores.length()").value(1))
 				.andExpect(jsonPath("$.stores[0].id").value(indie.toString()))

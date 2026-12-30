@@ -111,13 +111,13 @@ class PublicMenuDetailApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void 신규_출시_매장은_개인_매장_store_신호만_센다() throws Exception {
+	void 신규_출시_매장은_개인_매장과_체인_지점_store_신호만_센다() throws Exception {
 		int id = menu("TRENDING");
 		UUID first = store("개인1", "INDEPENDENT");
 		supply(id, "store:" + first, 1);
 		supply(id, "store:" + first, 2);
 		supply(id, "store:" + store("개인2", "INDEPENDENT"), 14);
-		supply(id, "store:" + store("체인", "CHAIN"), 1);
+		supply(id, "store:" + store("편의점", "CONVENIENCE"), 1);
 		supply(id, "cafe.manual", 1);
 		supply(id, "store:not-a-uuid", 1);
 		supply(id, "store:" + store("개인3", "INDEPENDENT"), 16);

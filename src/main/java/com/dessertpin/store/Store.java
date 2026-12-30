@@ -166,8 +166,8 @@ public class Store {
 		this.lastPartialCheckedAt = now;
 	}
 
-	/** 조사 대상: 개인 매장이고 영업 중. */
+	/** 조사 대상: 개인 매장이나 체인 지점이고 영업 중. */
 	public boolean isSurveyable() {
-		return storeType == StoreType.INDEPENDENT && status == StoreStatus.ACTIVE;
+		return storeType.isListed() && status == StoreStatus.ACTIVE;
 	}
 }

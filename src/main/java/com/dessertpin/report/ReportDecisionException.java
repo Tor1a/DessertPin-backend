@@ -26,7 +26,7 @@ public class ReportDecisionException extends RuntimeException {
 
 	static ReportDecisionException storeNotSurveyable() {
 		return new ReportDecisionException(HttpStatus.BAD_REQUEST, "STORE_NOT_SURVEYABLE",
-				"영업 중인 개인 매장만 승인할 수 있습니다. 승인할 수 없으면 반려해 주세요.");
+				"영업 중인 개인 매장이나 체인 지점만 승인할 수 있습니다. 승인할 수 없으면 반려해 주세요.");
 	}
 
 	static ReportDecisionException menuArchived() {

@@ -484,7 +484,7 @@ class PublicReportApiTest extends IntegrationTest {
 	void publicAreaStoresList() throws Exception {
 		int other = PublicFixtures.area(jdbc, "sangdong", "상동", 37.505, 126.753);
 		PublicFixtures.publicStore(jdbc, "다른 동네", 37.505, 126.753, other);
-		for (String change : new String[] { "is_published = false", "status = 'CLOSED'", "store_type = 'CHAIN'" }) {
+		for (String change : new String[] { "is_published = false", "status = 'CLOSED'", "store_type = 'CONVENIENCE'" }) {
 			UUID hidden = PublicFixtures.publicStore(jdbc, "숨김", 37.503, 126.763, area);
 			jdbc.update("update stores set " + change + " where id = ?", hidden);
 		}

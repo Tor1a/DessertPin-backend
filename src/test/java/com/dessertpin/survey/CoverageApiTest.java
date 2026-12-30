@@ -141,9 +141,9 @@ class CoverageApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void excludesChainAndClosedStores() throws Exception {
+	void excludesConvenienceAndClosedStores() throws Exception {
 		store(area);
-		jdbc.update("update stores set store_type = 'CHAIN' where id = ?", store(area));
+		jdbc.update("update stores set store_type = 'CONVENIENCE' where id = ?", store(area));
 		jdbc.update("update stores set status = 'CLOSED' where id = ?", store(area));
 
 		expectCounts(coverage(menu), 0, 1, 0, 0, 0, 0, 1);

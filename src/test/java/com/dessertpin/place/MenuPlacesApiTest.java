@@ -1,6 +1,7 @@
 package com.dessertpin.place;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -193,8 +194,8 @@ class MenuPlacesApiTest extends IntegrationTest {
 		UUID unpublished = store("미공개", sinjung, sangdong);
 		jdbc.update("update stores set is_published = false where id = ?", unpublished);
 		sell(unpublished, null, "1 day");
-		UUID chain = store("체인", sinjung, sangdong);
-		jdbc.update("update stores set store_type = 'CHAIN' where id = ?", chain);
+		UUID chain = store("편의점", sinjung, sangdong);
+		jdbc.update("update stores set store_type = 'CONVENIENCE' where id = ?", chain);
 		sell(chain, null, "1 day");
 		UUID hidden = sell(store("내림", sangdong), null, "1 day");
 		jdbc.update("update store_menus set hidden_at = now(), hidden_reason = 'ADMIN' where id = ?", hidden);
@@ -214,6 +215,16 @@ class MenuPlacesApiTest extends IntegrationTest {
 
 		places("meringue").andExpect(jsonPath("$.stores[0].areas.length()").value(0))
 				.andExpect(jsonPath("$.areas.length()").value(0));
+	}
+
+	@Test
+	void 체인_지점은_개인_매장처럼_목록에_나온다() throws Exception {
+		UUID chain = store("체인 성수점", sinjung);
+		jdbc.update("update stores set store_type = 'CHAIN' where id = ?", chain);
+		sell(chain, null, "1 day");
+
+		places("meringue").andExpect(jsonPath("$.stores[*].name", contains("체인 성수점")))
+				.andExpect(jsonPath("$.areas[0].storeCount").value(1));
 	}
 
 	@Test
