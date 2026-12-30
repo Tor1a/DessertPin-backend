@@ -117,6 +117,18 @@ class TrendRefreshJobTest extends IntegrationTest {
 	}
 
 	@Test
+	void 일별_한도_초과도_그날_실행을_멈춘다() {
+		menu("a", "CANDIDATE");
+		menu("b", "CANDIDATE");
+		stub.failFor("a-이름", Reason.DAILY_QUOTA);
+
+		TrendRunSummary summary = job.runOnce();
+
+		assertThat(stub.calls()).hasSize(1);
+		assertThat(summary.stoppedByRateLimit()).isTrue();
+	}
+
+	@Test
 	void 키가_틀리면_그날_실행을_멈춘다() {
 		menu("a", "CANDIDATE");
 		menu("b", "CANDIDATE");

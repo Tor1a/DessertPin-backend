@@ -63,7 +63,7 @@ class NaverBlogSearchSourceTest {
 			""", NAVER_TYPE));
 
 		assertThat(source.fetch("t", 1)).containsExactly(
-			new BlogPost("https://blog.naver.com/a/1", "<b>머랭롤</b> 후기", LocalDate.of(2026, 12, 21)));
+			new BlogPost("https://blog.naver.com/a/1", "<b>머랭롤</b> 후기", LocalDate.of(2026, 12, 21), ""));
 	}
 
 	@Test
@@ -80,7 +80,7 @@ class NaverBlogSearchSourceTest {
 			""", NAVER_TYPE));
 
 		assertThat(source.fetch("t", 1)).containsExactly(
-			new BlogPost("https://x/5", "ok", LocalDate.of(2026, 12, 20)));
+			new BlogPost("https://x/5", "ok", LocalDate.of(2026, 12, 20), ""));
 	}
 
 	@Test
@@ -100,6 +100,46 @@ class NaverBlogSearchSourceTest {
 	@Test
 	void status_429면_RATE_LIMITED() {
 		server.expect(requestTo(ANY)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		assertReason(Reason.RATE_LIMITED);
+	}
+
+	@Test
+	void 요약을_함께_읽는다() {
+		server.expect(requestTo(ANY)).andRespond(withSuccess("""
+			{"items":[{"title":"a","link":"https://x/1","postdate":"20261221","description":"<b>부천</b> 머랭롤 맛집"}]}
+			""", NAVER_TYPE));
+
+		List<BlogPost> posts = source.fetch("t", 1);
+
+		assertThat(posts.get(0).description()).isEqualTo("<b>부천</b> 머랭롤 맛집");
+	}
+
+	@Test
+	void 요약이_없으면_빈_문자열() {
+		server.expect(requestTo(ANY)).andRespond(withSuccess("""
+			{"items":[{"title":"a","link":"https://x/1","postdate":"20261221"}]}
+			""", NAVER_TYPE));
+
+		assertThat(source.fetch("t", 1).get(0).description()).isEmpty();
+	}
+
+	@Test
+	void 일별_한도_초과는_DAILY_QUOTA() {
+		server.expect(requestTo(ANY)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+			.body("{\"errorMessage\":\"일별 사용량 한도가 초과하였습니다\"}").contentType(MediaType.APPLICATION_JSON));
+
+		assertThatThrownBy(() -> source.fetch("t", 1)).isInstanceOfSatisfying(TrendSourceException.class, e -> {
+			assertThat(e.reason()).isEqualTo(Reason.DAILY_QUOTA);
+			assertThat(e.getMessage()).contains("status=429").doesNotContain("errorMessage").doesNotContain("한도");
+			assertThat(e.getCause()).isNull();
+		});
+	}
+
+	@Test
+	void 다른_429는_RATE_LIMITED() {
+		server.expect(requestTo(ANY)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+			.body("{\"errorMessage\":\"too many\"}").contentType(MediaType.APPLICATION_JSON));
 
 		assertReason(Reason.RATE_LIMITED);
 	}

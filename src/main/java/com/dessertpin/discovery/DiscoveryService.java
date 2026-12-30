@@ -142,7 +142,7 @@ public class DiscoveryService {
 				}
 				catch (TrendSourceException e) {
 					return new Collected(posts, switch (e.reason()) {
-						case RATE_LIMITED -> "RATE_LIMITED";
+						case RATE_LIMITED, DAILY_QUOTA -> "RATE_LIMITED";
 						case AUTH_FAILED -> "AUTH_FAILED";
 						default -> "FAILED";
 					});

@@ -293,7 +293,7 @@ public class GlobalExceptionHandler {
 				status = HttpStatus.SERVICE_UNAVAILABLE;
 				body = new ApiError("TREND_SOURCE_UNAVAILABLE", "검색 추이 API 키가 설정되지 않았습니다.");
 			}
-			case RATE_LIMITED -> {
+			case RATE_LIMITED, DAILY_QUOTA -> {
 				status = HttpStatus.SERVICE_UNAVAILABLE;
 				body = new ApiError("TREND_RATE_LIMITED", "검색 추이 호출 한도를 넘었습니다. 내일 다시 시도하세요.");
 			}
