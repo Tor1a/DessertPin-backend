@@ -10,6 +10,7 @@ import com.dessertpin.place.dto.HomeResponse.MenuRef;
 import com.dessertpin.place.dto.HomeResponse.NewlyTrending;
 import com.dessertpin.place.dto.HomeResponse.RegionStores;
 import com.dessertpin.place.dto.HomeResponse.TrendingMenu;
+import com.dessertpin.place.dto.PublicArea;
 import com.dessertpin.place.dto.StoreRef;
 import com.dessertpin.place.dto.UpdatesResponse.UpdateItem;
 import com.dessertpin.survey.PurchaseMode;
@@ -111,9 +112,29 @@ public class PlaceQueryRepository {
 	}
 
 	/** 모든 상권. 이름순, 같으면 slug순. */
-	List<AreaRef> findAreas() {
-		return jdbc.query("select slug, name from areas order by name collate \"C\", slug",
-				(rs, i) -> new AreaRef(rs.getString("slug"), rs.getString("name")));
+	/**
+	 * 모든 상권. 이름순, 같으면 slug순. 지역은 상권에 속한 매장 주소에서 가장 많이 나온 지역이고,
+	 * 같으면 지역 이름순으로 앞선 것, 매장이 없으면 기타다.
+	 */
+	List<PublicArea> findAreas() {
+		Map<String, Map<String, Integer>> counts = new HashMap<>();
+		jdbc.query("""
+				select a.slug, s.address
+				from store_areas sa
+				join areas a on a.id = sa.area_id
+				join stores s on s.id = sa.store_id
+				""", rs -> {
+			counts.computeIfAbsent(rs.getString("slug"), k -> new HashMap<>())
+					.merge(Regions.of(rs.getString("address")), 1, Integer::sum);
+		});
+		return jdbc.query("select slug, name from areas order by name collate \"C\", slug", (rs, i) -> {
+			String slug = rs.getString("slug");
+			String region = counts.getOrDefault(slug, Map.of()).entrySet().stream()
+					.min(Map.Entry.<String, Integer>comparingByValue().reversed()
+							.thenComparing(Map.Entry.comparingByKey()))
+					.map(Map.Entry::getKey).orElse(Regions.UNKNOWN);
+			return new PublicArea(slug, rs.getString("name"), region);
+		});
 	}
 
 	/** 매장별 상권. 상권 이름순, 같으면 slug순. 상권이 없는 매장은 맵에 없다. */

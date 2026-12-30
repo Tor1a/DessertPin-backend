@@ -9,6 +9,7 @@ import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuStatus;
 import com.dessertpin.place.dto.AreaCount;
 import com.dessertpin.place.dto.AreaMenuResponse;
+import com.dessertpin.place.dto.PublicArea;
 import com.dessertpin.place.dto.AreaMenuResponse.AreaInfo;
 import com.dessertpin.place.dto.AreaMenuResponse.MenuInfo;
 import com.dessertpin.place.dto.AreaMenuResponse.Nearest;
@@ -105,7 +106,7 @@ public class PlaceService {
 		return slugs;
 	}
 
-	public List<AreaRef> areas() {
+	public List<PublicArea> areas() {
 		return repository.findAreas();
 	}
 
