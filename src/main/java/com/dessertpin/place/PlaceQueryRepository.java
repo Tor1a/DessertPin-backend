@@ -8,6 +8,7 @@ import com.dessertpin.place.dto.HomeResponse.AreaStoreCount;
 import com.dessertpin.place.dto.HomeResponse.ArrivalEntry;
 import com.dessertpin.place.dto.HomeResponse.MenuRef;
 import com.dessertpin.place.dto.HomeResponse.NewlyTrending;
+import com.dessertpin.place.dto.HomeResponse.RegionStores;
 import com.dessertpin.place.dto.HomeResponse.TrendingMenu;
 import com.dessertpin.place.dto.StoreRef;
 import com.dessertpin.place.dto.UpdatesResponse.UpdateItem;
@@ -21,10 +22,13 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -154,37 +158,67 @@ public class PlaceQueryRepository {
 				instant(rs, "trending_at")), since.atOffset(ZoneOffset.UTC));
 	}
 
-	/** 유행 메뉴를 공개 판매 매장이 많은 순(같으면 유행 시작 최신순, 이름순)으로, 공개 판매 매장 수와 매장이 많은 상권 3곳을 붙여 준다. */
+	/**
+	 * 유행 메뉴를 공개 판매 매장이 많은 순(같으면 유행 시작 최신순, 이름순)으로 준다.
+	 * 매장은 주소로 지역을 나누고, 지역마다 판매 상권 전부와 상권 없는 매장 수를 붙인다.
+	 */
 	List<TrendingMenu> findTrendingWithStores() {
-		Map<Integer, List<AreaStoreCount>> areasByMenu = new HashMap<>();
-		Map<Integer, Integer> areaCounts = new HashMap<>();
+		// 메뉴 → 지역 → (상권 → 매장들), 상권 없는 매장은 상권 키 null로 모은다.
+		Map<Integer, Map<String, Map<AreaRef, Set<UUID>>>> byMenu = new HashMap<>();
 		jdbc.query("""
-				select v.menu_id, a.slug, a.name, count(distinct v.store_id) as store_count
+				select distinct v.menu_id, v.store_id, s.address, a.slug, a.name
 				from public_store_menus v
-				join store_areas sa on sa.store_id = v.store_id
-				join areas a on a.id = sa.area_id
-				group by v.menu_id, a.slug, a.name
-				order by v.menu_id, store_count desc, a.name collate "C", a.slug
+				join stores s on s.id = v.store_id
+				left join store_areas sa on sa.store_id = v.store_id
+				left join areas a on a.id = sa.area_id
 				""", rs -> {
-			int menuId = rs.getInt("menu_id");
-			areaCounts.merge(menuId, 1, Integer::sum);
-			List<AreaStoreCount> areas = areasByMenu.computeIfAbsent(menuId, id -> new ArrayList<>());
-			if (areas.size() < 3) {
-				areas.add(new AreaStoreCount(rs.getString("slug"), rs.getString("name"), rs.getInt("store_count")));
-			}
+			String slug = rs.getString("slug");
+			AreaRef area = slug == null ? NO_AREA : new AreaRef(slug, rs.getString("name"));
+			byMenu.computeIfAbsent(rs.getInt("menu_id"), id -> new HashMap<>())
+					.computeIfAbsent(Regions.of(rs.getString("address")), r -> new HashMap<>())
+					.computeIfAbsent(area, a -> new HashSet<>())
+					.add(rs.getObject("store_id", UUID.class));
 		});
-		return jdbc.query("""
-				select m.id, m.slug, m.name, m.trending_at,
-				       (select count(distinct v.store_id) from public_store_menus v where v.menu_id = m.id) as store_count
+		List<TrendingMenu> menus = jdbc.query("""
+				select m.id, m.slug, m.name, m.trending_at
 				from menus m
 				where m.status = 'TRENDING'
-				order by store_count desc, m.trending_at desc nulls last, m.name collate "C"
 				""", (rs, i) -> {
-			int id = rs.getInt("id");
+			List<RegionStores> regions = regionsOf(byMenu.getOrDefault(rs.getInt("id"), Map.of()));
+			int storeCount = regions.stream().mapToInt(RegionStores::storeCount).sum();
 			return new TrendingMenu(rs.getString("slug"), rs.getString("name"), instant(rs, "trending_at"),
-					rs.getInt("store_count"), areaCounts.getOrDefault(id, 0),
-					List.copyOf(areasByMenu.getOrDefault(id, List.of())));
+					storeCount, regions);
 		});
+		return menus.stream()
+				.sorted(Comparator.comparingInt(TrendingMenu::storeCount).reversed()
+						.thenComparing(TrendingMenu::trendingAt, Comparator.reverseOrder())
+						.thenComparing(TrendingMenu::name, KOREAN))
+				.toList();
+	}
+
+	private static final AreaRef NO_AREA = new AreaRef("", "");
+
+	// DB의 collate "C"와 같이 코드 포인트 순으로 비교한다.
+	private static final Comparator<String> KOREAN = Comparator.naturalOrder();
+
+	private static List<RegionStores> regionsOf(Map<String, Map<AreaRef, Set<UUID>>> regions) {
+		List<RegionStores> result = new ArrayList<>();
+		regions.forEach((region, areas) -> {
+			Set<UUID> all = new HashSet<>();
+			areas.values().forEach(all::addAll);
+			int others = areas.getOrDefault(NO_AREA, Set.of()).size();
+			List<AreaStoreCount> counts = areas.entrySet().stream()
+					.filter(e -> !NO_AREA.equals(e.getKey()))
+					.map(e -> new AreaStoreCount(e.getKey().slug(), e.getKey().name(), e.getValue().size()))
+					.sorted(Comparator.comparingInt(AreaStoreCount::storeCount).reversed()
+							.thenComparing(AreaStoreCount::name, KOREAN)
+							.thenComparing(AreaStoreCount::slug))
+					.toList();
+			result.add(new RegionStores(region, all.size(), others, counts));
+		});
+		result.sort(Comparator.comparingInt(RegionStores::storeCount).reversed()
+				.thenComparing(RegionStores::name, KOREAN));
+		return List.copyOf(result);
 	}
 
 	List<MenuRef> findTrendingMenus() {
