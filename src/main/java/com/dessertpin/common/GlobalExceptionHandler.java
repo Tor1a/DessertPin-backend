@@ -23,6 +23,8 @@ import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.photo.InvalidPhotoException;
 import com.dessertpin.place.InvalidUpdatesRequestException;
+import com.dessertpin.recheck.BlogRecheckAlreadyRunningException;
+import com.dessertpin.recheck.BlogRecheckDisabledException;
 import com.dessertpin.report.InvalidReportException;
 import com.dessertpin.report.ReportDecisionException;
 import com.dessertpin.search.decision.SearchDecisionException;
@@ -275,6 +277,17 @@ public class GlobalExceptionHandler {
 	ResponseEntity<ApiError> discoveryAlreadyRunning(DiscoveryAlreadyRunningException e) {
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiError("DISCOVERY_ALREADY_RUNNING", e.getMessage()));
+	}
+
+	@ExceptionHandler(BlogRecheckAlreadyRunningException.class)
+	ResponseEntity<ApiError> blogRecheckRunning(BlogRecheckAlreadyRunningException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiError("BLOG_RECHECK_RUNNING", e.getMessage()));
+	}
+
+	@ExceptionHandler(BlogRecheckDisabledException.class)
+	ResponseEntity<ApiError> blogRecheckDisabled(BlogRecheckDisabledException e) {
+		return ResponseEntity.badRequest().body(new ApiError("BLOG_RECHECK_DISABLED", e.getMessage()));
 	}
 
 	@ExceptionHandler(SearchDecisionException.class)

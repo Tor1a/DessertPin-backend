@@ -110,6 +110,8 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/admin/discoveries/{id}/register` | 후보를 새 후보 메뉴로 등록(`{name, slug}`, 201 `{menuId}`). 단어가 이름과 다르면 표기로도 추가한다 |
 | `POST /api/admin/discoveries/{id}/merge` | 후보를 기존 메뉴의 표기로 추가(`{menuId}`, 200 `{menuId}`) |
 | `POST /api/admin/discoveries/{id}/dismiss` | 후보 무시(204). 세 결정 모두 이미 결정된 후보면 409 `DISCOVERY_ALREADY_DECIDED`, 없는 후보면 404 `DISCOVERY_NOT_FOUND` |
+| `POST /api/admin/blog-recheck/run` | 블로그 자동 재확인을 지금 실행(202). 이미 실행 중이면 409 `BLOG_RECHECK_RUNNING`, 하루 상한(`BLOG_RECHECK_DAILY_LIMIT`)이 0이면 400 `BLOG_RECHECK_DISABLED`. 매일 06:40(KST)에도 실행 |
+| `GET /api/admin/blog-recheck/runs/latest` | 블로그 자동 재확인의 마지막 실행 기록(건수·검색 수·하루 상한·실행 중 여부). 기록이 없으면 204 |
 | `GET /api/admin/searches/unmatched` | 최근 30일 결과 0건 검색어(최대 100개) |
 | `GET /api/public/menus[?status=]` | 공개 메뉴 목록 |
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
