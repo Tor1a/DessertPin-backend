@@ -150,6 +150,14 @@ class MenuTrendApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 일별_한도_초과도_503_TREND_RATE_LIMITED() throws Exception {
+		int id = menu("두쫀쿠", "dujjonku");
+		stub.willFail(Reason.DAILY_QUOTA);
+		refresh(id).andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("TREND_RATE_LIMITED"));
+	}
+
+	@Test
 	void 키가_틀리면_503_TREND_SOURCE_AUTH_FAILED() throws Exception {
 		int id = menu("두쫀쿠", "dujjonku");
 		stub.willFail(Reason.AUTH_FAILED);

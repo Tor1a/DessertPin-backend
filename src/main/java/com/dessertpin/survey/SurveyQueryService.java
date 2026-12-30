@@ -1,6 +1,7 @@
 package com.dessertpin.survey;
 
 import com.dessertpin.menu.Menu;
+import com.dessertpin.store.CheckTier;
 import com.dessertpin.store.Store;
 import com.dessertpin.survey.SurveyQueryRepository.LatestCheckRow;
 import com.dessertpin.survey.dto.SurveyCounts;
@@ -15,9 +16,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -35,21 +38,13 @@ public class SurveyQueryService {
 
 	private final StoreRecheckRepository recheckRepository;
 
-	/** due가 true면 기한 지난 매장과 재확인이 있는 매장만 담는다. counts는 항상 거르기 전 기준이다. */
+	/** due가 true면 할 일 매장만 담는다. counts는 항상 거르기 전 기준이다. */
 	public SurveyResponse survey(Integer areaId, boolean due) {
 		List<MenuColumn> menus = repository.findSurveyMenus().stream().map(SurveyQueryService::column).toList();
-		List<Store> all = surveyableStores(areaId);
-		Instant now = clock.instant();
-		SurveyCounts counts = count(all, now);
-		// 오래된 순으로 읽으므로 매장별 첫 항목이 가장 오래된 요청이다.
-		Map<UUID, List<Recheck>> rechecks = recheckRepository.findOpen().stream()
-				.collect(Collectors.groupingBy(StoreRecheckRepository.Recheck::storeId, Collectors.mapping(
-						r -> new Recheck(r.menuId(), r.menuName(), r.kind(), r.requestedAt()), Collectors.toList())));
-		List<Store> stores = recheckFirst(byDueDate(all).stream()
-				.filter(s -> !due || SurveyDue.isDue(s, now) || rechecks.containsKey(s.getId()))
-				.toList(), rechecks);
+		Todo todo = todo(areaId);
+		List<Store> stores = due ? todo.todoStores() : todo.ordered();
 		if (stores.isEmpty()) {
-			return new SurveyResponse(menus, List.of(), counts);
+			return new SurveyResponse(menus, List.of(), todo.counts());
 		}
 		List<UUID> ids = stores.stream().map(Store::getId).toList();
 
@@ -63,34 +58,65 @@ public class SurveyQueryService {
 		for (StoreMenu sm : repository.findDefaultListings(ids)) {
 			listings.computeIfAbsent(sm.getStoreId(), k -> new ArrayList<>()).add(new Listing(sm.getId(),
 					sm.getMenuId(), sm.isActive(), sm.getHiddenReason(), sm.getLastVerifiedAt(), sm.getPurchaseMode(),
-					sm.getSaleNote()));
+					sm.getSaleNote(), sm.getVerifiedBy()));
 		}
 
 		List<StoreRow> rows = stores.stream()
-				.map(s -> row(s, results, listings, rechecks.getOrDefault(s.getId(), List.of())))
+				.map(s -> row(s, results, listings, todo.rechecks().getOrDefault(s.getId(), List.of()),
+						todo.reasons().getOrDefault(s.getId(), List.of())))
 				.toList();
-		return new SurveyResponse(menus, rows, counts);
+		return new SurveyResponse(menus, rows, todo.counts());
 	}
 
-	/** 조사 대상 매장 수와 기한 지난 매장 목록. 둘은 같은 조회 결과와 같은 시각을 기준으로 한다. */
-	public record DueSummary(SurveyCounts counts, List<Store> dueStores) {
+	/** 조사 대상 매장 수와 할 일 매장 목록(조사 화면의 할 일 보기와 같은 순서). 둘은 같은 조회 결과와 같은 시각을 기준으로 한다. */
+	public record TodoSummary(SurveyCounts counts, List<Store> todoStores) {
 	}
 
 	/** areaId가 null이면 전체 상권. */
-	public DueSummary dueSummary(Integer areaId) {
+	public TodoSummary todoSummary(Integer areaId) {
+		Todo todo = todo(areaId);
+		return new TodoSummary(todo.counts(), todo.todoStores());
+	}
+
+	/** ordered는 조사 대상 전체를 화면 순서로, todoStores는 그중 할 일만. reasons에는 할 일 매장만 들어 있다. */
+	private record Todo(SurveyCounts counts, List<Store> ordered, List<Store> todoStores,
+			Map<UUID, List<Recheck>> rechecks, Map<UUID, List<TodoReason>> reasons) {
+	}
+
+	private Todo todo(Integer areaId) {
 		List<Store> all = surveyableStores(areaId);
 		Instant now = clock.instant();
-		return new DueSummary(count(all, now), due(all, now));
+		// 오래된 순으로 읽으므로 매장별 첫 항목이 가장 오래된 요청이다.
+		Map<UUID, List<Recheck>> rechecks = recheckRepository.findOpen().stream()
+				.collect(Collectors.groupingBy(StoreRecheckRepository.Recheck::storeId, Collectors.mapping(
+						r -> new Recheck(r.menuId(), r.menuName(), r.kind(), r.requestedAt()), Collectors.toList())));
+		Set<UUID> autoHidden = new HashSet<>(
+				repository.findAutoHiddenTodoStoreIds(now.minus(ListingPolicy.AUTO_HIDDEN_TODO_WINDOW)));
+		Map<UUID, List<TodoReason>> reasons = new HashMap<>();
+		for (Store store : all) {
+			List<TodoReason> r = todoReasons(store, now, autoHidden, rechecks);
+			if (!r.isEmpty()) {
+				reasons.put(store.getId(), r);
+			}
+		}
+		List<Store> ordered = recheckFirst(byDueDate(all), rechecks);
+		List<Store> todoStores = ordered.stream().filter(s -> reasons.containsKey(s.getId())).toList();
+		return new Todo(count(all, now, reasons.size()), ordered, todoStores, rechecks, reasons);
 	}
 
-	/** 기한 지난 조사 대상 매장. areaId가 null이면 전체 상권. */
-	public List<Store> dueStores(Integer areaId) {
-		return dueSummary(areaId).dueStores();
-	}
-
-	/** 조사 대상 매장 수. areaId가 null이면 전체 상권. */
-	public SurveyCounts counts(Integer areaId) {
-		return dueSummary(areaId).counts();
+	private static List<TodoReason> todoReasons(Store store, Instant now, Set<UUID> autoHidden,
+			Map<UUID, List<Recheck>> rechecks) {
+		List<TodoReason> reasons = new ArrayList<>(3);
+		if (autoHidden.contains(store.getId())) {
+			reasons.add(TodoReason.AUTO_HIDDEN);
+		}
+		if (rechecks.containsKey(store.getId())) {
+			reasons.add(TodoReason.REPORT);
+		}
+		if (store.getCheckTier() == CheckTier.FREQUENT && SurveyDue.isDue(store, now)) {
+			reasons.add(TodoReason.FREQUENT);
+		}
+		return reasons;
 	}
 
 	private List<Store> surveyableStores(Integer areaId) {
@@ -113,11 +139,7 @@ public class SurveyQueryService {
 				.toList();
 	}
 
-	private static List<Store> due(List<Store> stores, Instant now) {
-		return byDueDate(stores).stream().filter(s -> SurveyDue.isDue(s, now)).toList();
-	}
-
-	private static SurveyCounts count(List<Store> stores, Instant now) {
+	private static SurveyCounts count(List<Store> stores, Instant now, int todo) {
 		int unchecked = 0;
 		int overdue = 0;
 		for (Store store : stores) {
@@ -127,7 +149,7 @@ public class SurveyQueryService {
 				overdue++;
 			}
 		}
-		return new SurveyCounts(unchecked, overdue, stores.size());
+		return new SurveyCounts(unchecked, overdue, stores.size(), todo);
 	}
 
 	private static MenuColumn column(Menu m) {
@@ -135,10 +157,10 @@ public class SurveyQueryService {
 	}
 
 	private static StoreRow row(Store s, Map<UUID, Map<String, LatestCheck>> results,
-			Map<UUID, List<Listing>> listings, List<Recheck> rechecks) {
+			Map<UUID, List<Listing>> listings, List<Recheck> rechecks, List<TodoReason> todoReasons) {
 		return new StoreRow(s.getId(), s.getName(), s.getInstagramHandle(), s.getCheckTier().name(),
 				s.getLastCheckedAt(), s.getLastPartialCheckedAt(), SurveyDue.dueAt(s),
 				results.getOrDefault(s.getId(), Map.of()), listings.getOrDefault(s.getId(), List.of()),
-				rechecks);
+				rechecks, todoReasons);
 	}
 }

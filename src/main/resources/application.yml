@@ -59,3 +59,7 @@ dessertpin:
     ollama:
       base-url: ${OLLAMA_BASE_URL:}
       model: ${OLLAMA_MODEL:gemma3:12b}
+  blog-recheck:
+    daily-limit: ${BLOG_RECHECK_DAILY_LIMIT:500}
+    delay-ms: ${BLOG_RECHECK_DELAY_MS:150}
+    schedule-enabled: ${BLOG_RECHECK_SCHEDULE_ENABLED:true}

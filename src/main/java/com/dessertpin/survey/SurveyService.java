@@ -216,8 +216,10 @@ public class SurveyService {
 			LocalDate today) {
 		if (base.isEmpty()) {
 			requireEvidence(entry, url, now);
-			storeMenus.save(StoreMenu.register(storeId, entry.menuId(), entry.sourceType(), url,
-					entry.sourcePublishedAt(), entry.purchaseMode(), entry.saleNote(), today, now));
+			StoreMenu created = StoreMenu.register(storeId, entry.menuId(), entry.sourceType(), url,
+					entry.sourcePublishedAt(), entry.purchaseMode(), entry.saleNote(), today, now);
+			created.markManual();
+			storeMenus.save(created);
 			return true;
 		}
 		StoreMenu sm = base.get();
@@ -225,6 +227,7 @@ public class SurveyService {
 			requireEvidence(entry, url, now);
 			sm.revive(entry.sourceType(), url, entry.sourcePublishedAt(), now);
 			sm.changePurchaseInfo(entry.purchaseMode(), entry.saleNote());
+			sm.markManual();
 			return true;
 		}
 		if (entry.sourceType() != null) {
@@ -233,6 +236,7 @@ public class SurveyService {
 		}
 		sm.changePurchaseInfo(entry.purchaseMode(), entry.saleNote());
 		sm.verify(now);
+		sm.markManual();
 		return true;
 	}
 

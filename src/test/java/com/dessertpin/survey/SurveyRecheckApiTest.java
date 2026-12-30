@@ -78,7 +78,7 @@ class SurveyRecheckApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void recheckStoreIncludedInDueFilterAndFirst() throws Exception {
+	void recheckStoreIncludedInTodoFilterAndFirst() throws Exception {
 		UUID unchecked = SurveyFixtures.independentStore(jdbc);
 		UUID newer = freshStore();
 		UUID older = freshStore();
@@ -87,21 +87,23 @@ class SurveyRecheckApiTest extends IntegrationTest {
 		recheck(older, other, "ENDED", Duration.ofMinutes(10));
 		recheck(older, menu, "NEW_STORE", Duration.ofHours(2));
 
+		// 미조사 WEEKLY 매장은 할 일이 아니다.
 		survey("?due=true")
-				.andExpect(jsonPath("$.stores[*].id",
-						contains(older.toString(), newer.toString(), unchecked.toString())))
+				.andExpect(jsonPath("$.stores[*].id", contains(older.toString(), newer.toString())))
 				.andExpect(jsonPath("$.stores[0].rechecks[*].menuId", contains(menu, other)))
 				.andExpect(jsonPath("$.stores[0].rechecks[0].menuName").value("meringue-이름"))
 				.andExpect(jsonPath("$.stores[0].rechecks[0].kind").value("NEW_STORE"))
 				.andExpect(jsonPath("$.stores[0].rechecks[0].requestedAt").value("2026-12-28T01:00:00Z"))
-				.andExpect(jsonPath("$.stores[2].rechecks").isArray())
-				.andExpect(jsonPath("$.stores[2].rechecks").isEmpty())
+				.andExpect(jsonPath("$.stores[0].todoReasons", contains("REPORT")))
+				.andExpect(jsonPath("$.counts.todo").value(2))
 				.andExpect(jsonPath("$.counts.unchecked").value(1))
 				.andExpect(jsonPath("$.counts.overdue").value(0))
 				.andExpect(jsonPath("$.counts.total").value(4));
 
 		survey("").andExpect(jsonPath("$.stores[*].id",
-				contains(older.toString(), newer.toString(), unchecked.toString(), plain.toString())));
+				contains(older.toString(), newer.toString(), unchecked.toString(), plain.toString())))
+				.andExpect(jsonPath("$.stores[2].rechecks").isArray())
+				.andExpect(jsonPath("$.stores[2].rechecks").isEmpty());
 	}
 
 	@Test

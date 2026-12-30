@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -26,6 +27,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StoreMenu {
+
+	/** 자동으로 내리기까지 필요한 연속 미발견 횟수. */
+	private static final int AUTO_MISSES_TO_HIDE = 2;
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
@@ -87,6 +91,20 @@ public class StoreMenu {
 	@Column(name = "hidden_reason")
 	private HiddenReason hiddenReason;
 
+	/** 블로그 자동 재확인이 마지막으로 이 기록을 검색한 시각. */
+	@Column(name = "auto_checked_at")
+	private Instant autoCheckedAt;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "verified_by")
+	private VerifiedBy verifiedBy;
+
+	@Column(name = "auto_miss_count", nullable = false)
+	private int autoMissCount;
+
+	@Column(name = "auto_hidden_at")
+	private Instant autoHiddenAt;
+
 	@CreatedDate
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -119,6 +137,39 @@ public class StoreMenu {
 		if (hiddenReason == HiddenReason.STALE) {
 			unhide();
 		}
+	}
+
+	/** 블로그 글에서 판매를 확인했다. 근거 미발견 숨김(STALE)이 풀렸으면 true. */
+	public boolean autoVerify(String url, Instant postPublishedAt, Instant now) {
+		boolean wasStale = hiddenReason == HiddenReason.STALE;
+		replaceEvidence(SourceType.PUBLIC_POST, url, postPublishedAt);
+		verify(now);
+		this.verifiedBy = VerifiedBy.AUTO;
+		this.autoMissCount = 0;
+		this.autoHiddenAt = null;
+		this.autoCheckedAt = now;
+		return wasStale;
+	}
+
+	/** 블로그에서 근거를 찾지 못했다. 확인이 30일 넘게 지났고 두 번 이상 못 찾았으면 내리고 true. */
+	public boolean autoMiss(Instant now) {
+		this.autoMissCount++;
+		this.autoCheckedAt = now;
+		Instant oldest = now.minus(Duration.ofDays(ListingPolicy.EVIDENCE_MAX_AGE_DAYS));
+		boolean outdated = lastVerifiedAt == null || lastVerifiedAt.isBefore(oldest);
+		if (isListed() && outdated && autoMissCount >= AUTO_MISSES_TO_HIDE) {
+			hideStale(now);
+			this.autoHiddenAt = now;
+			return true;
+		}
+		return false;
+	}
+
+	/** 사람이 조사로 확인했다. 자동 재확인이 남긴 미발견 기록을 지운다. */
+	public void markManual() {
+		this.verifiedBy = VerifiedBy.MANUAL;
+		this.autoMissCount = 0;
+		this.autoHiddenAt = null;
 	}
 
 	public void replaceEvidence(SourceType sourceType, String sourceUrl, Instant sourcePublishedAt) {
@@ -157,6 +208,13 @@ public class StoreMenu {
 	public void unhide() {
 		this.hiddenAt = null;
 		this.hiddenReason = null;
+		this.autoHiddenAt = null;
+	}
+
+	/** 운영자가 다시 올린다. 쌓인 자동 미발견 횟수도 지워 다음 한 번의 미발견으로 다시 내려가지 않게 한다. */
+	public void unhideByAdmin() {
+		unhide();
+		this.autoMissCount = 0;
 	}
 
 	public void end() {

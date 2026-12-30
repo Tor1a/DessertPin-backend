@@ -5,7 +5,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 @SpringBootApplication
-@ConfigurationPropertiesScan({"com.dessertpin.revalidate", "com.dessertpin.trend", "com.dessertpin.discovery"})
+@ConfigurationPropertiesScan({"com.dessertpin.revalidate", "com.dessertpin.trend", "com.dessertpin.discovery",
+		"com.dessertpin.recheck"})
 public class DessertPinApplication {
 
 	public static void main(String[] args) {

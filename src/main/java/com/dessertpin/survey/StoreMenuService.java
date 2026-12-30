@@ -31,7 +31,7 @@ public class StoreMenuService {
 		if (hidden) {
 			sm.hideByAdmin(Instant.now(clock));
 		} else {
-			sm.unhide();
+			sm.unhideByAdmin();
 		}
 		Menu menu = menus.findById(sm.getMenuId()).orElseThrow();
 		events.publishEvent(new PublicContentChangedEvent(publicPaths.forMenus(List.of(menu))));

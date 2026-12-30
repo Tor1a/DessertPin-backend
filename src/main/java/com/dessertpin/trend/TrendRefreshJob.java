@@ -78,7 +78,7 @@ public class TrendRefreshJob {
 			catch (TrendSourceException e) {
 				failed++;
 				log.warn("검색 추이 조회 실패: menuId={}, reason={}", id, e.reason());
-				if (e.reason() == Reason.RATE_LIMITED) {
+				if (e.reason() == Reason.RATE_LIMITED || e.reason() == Reason.DAILY_QUOTA) {
 					stopped = true;
 					break;
 				}

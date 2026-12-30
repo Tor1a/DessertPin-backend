@@ -74,17 +74,27 @@ class DashboardApiTest extends IntegrationTest {
 		return JsonPath.read(json, path);
 	}
 
+	private UUID frequent(String name, Instant lastCheckedAt) {
+		UUID id = store(name, "INDEPENDENT", lastCheckedAt);
+		jdbc.update("update stores set check_tier = 'FREQUENT' where id = ?", id);
+		return id;
+	}
+
 	@Test
-	void 조사_칸은_조사_화면과_같은_수() throws Exception {
+	void 조사_칸은_조사_화면의_할_일과_같은_수() throws Exception {
 		store("C", "INDEPENDENT", NOW.minus(Duration.ofDays(1)));
-		UUID b = store("B", "INDEPENDENT", NOW.minus(Duration.ofDays(8)));
-		UUID a = store("A", "INDEPENDENT", null);
+		// 미조사·기한 지난 WEEKLY 매장은 수에만 들고 할 일은 아니다.
+		store("미조사", "INDEPENDENT", null);
+		store("기한지남", "INDEPENDENT", NOW.minus(Duration.ofDays(8)));
+		UUID b = frequent("B", NOW.minus(Duration.ofDays(8)));
+		UUID a = frequent("A", null);
 		store("편의점", "CONVENIENCE", null);
 
 		dashboard()
 				.andExpect(header().string("Cache-Control", "private, no-store"))
-				.andExpect(jsonPath("$.survey.unchecked").value(1))
-				.andExpect(jsonPath("$.survey.overdue").value(1))
+				.andExpect(jsonPath("$.survey.todo").value(2))
+				.andExpect(jsonPath("$.survey.unchecked").value(2))
+				.andExpect(jsonPath("$.survey.overdue").value(2))
 				.andExpect(jsonPath("$.survey.top[*].name", contains("A", "B")))
 				.andExpect(jsonPath("$.survey.top[0].storeId").value(a.toString()))
 				.andExpect(jsonPath("$.survey.top[0].lastCheckedAt").value(nullValue()))
@@ -93,30 +103,61 @@ class DashboardApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.survey.top[1].lastCheckedAt").value("2026-12-20T03:00:00Z"));
 
 		Map<String, Integer> counts = read("/api/admin/survey", "$.counts");
-		assertThat(counts).containsEntry("unchecked", 1).containsEntry("overdue", 1);
+		assertThat(counts).containsEntry("todo", 2).containsEntry("unchecked", 2).containsEntry("overdue", 2);
+		List<String> todoIds = read("/api/admin/survey?due=true", "$.stores[*].id");
+		assertThat(todoIds).containsExactly(a.toString(), b.toString());
 		String dueAt = read("/api/admin/dashboard", "$.survey.top[1].dueAt");
 		List<String> surveyDueAt = read("/api/admin/survey", "$.stores[?(@.id == '" + b + "')].dueAt");
 		assertThat(surveyDueAt).containsExactly(dueAt);
 	}
 
 	@Test
-	void 기한_지난_매장은_기한이_이른_순() throws Exception {
+	void 할_일은_재확인_먼저_그다음_기한이_이른_순() throws Exception {
+		int menu = PublicFixtures.menu(jdbc, "meringue", "머랭", "TRENDING");
 		// 등록 순서를 기한 순서와 반대로 둔다.
-		store("나중", "INDEPENDENT", NOW.minus(Duration.ofDays(20)));
-		store("먼저", "INDEPENDENT", NOW.minus(Duration.ofDays(40)));
+		frequent("나중", NOW.minus(Duration.ofDays(20)));
+		frequent("먼저", NOW.minus(Duration.ofDays(40)));
+		recheck(store("제보", "INDEPENDENT", NOW.minus(Duration.ofDays(1))), menu, "ENDED", 1);
 
-		dashboard().andExpect(jsonPath("$.survey.top[*].name", contains("먼저", "나중")));
+		dashboard().andExpect(jsonPath("$.survey.top[*].name", contains("제보", "먼저", "나중")));
 	}
 
 	@Test
 	void top은_5곳까지() throws Exception {
 		for (int i = 0; i < 7; i++) {
-			store("가게" + i, "INDEPENDENT", null);
+			frequent("가게" + i, null);
 		}
 
 		dashboard()
+				.andExpect(jsonPath("$.survey.todo").value(7))
 				.andExpect(jsonPath("$.survey.unchecked").value(7))
 				.andExpect(jsonPath("$.survey.top.length()").value(5));
+	}
+
+	@Test
+	void 블로그_재확인_기록이_없으면_null() throws Exception {
+		dashboard().andExpect(jsonPath("$.blogRecheck").value(nullValue()));
+	}
+
+	@Test
+	void 블로그_재확인은_마지막_실행과_하루_상한() throws Exception {
+		jdbc.update("insert into blog_recheck_runs(started_at, finished_at, searches) values (?, ?, 3)",
+				Timestamp.from(NOW.minus(Duration.ofDays(2))), Timestamp.from(NOW.minus(Duration.ofDays(2))));
+		jdbc.update("""
+				insert into blog_recheck_runs(started_at, finished_at, attempted, verified, hidden, revived, searches,
+				  quota_hit)
+				values (?, ?, 12, 7, 2, 1, 12, true)
+				""", Timestamp.from(NOW.minus(Duration.ofHours(1))), Timestamp.from(NOW.minus(Duration.ofMinutes(50))));
+
+		dashboard()
+				.andExpect(jsonPath("$.blogRecheck.startedAt").value("2026-12-28T02:00:00Z"))
+				.andExpect(jsonPath("$.blogRecheck.verified").value(7))
+				.andExpect(jsonPath("$.blogRecheck.hidden").value(2))
+				.andExpect(jsonPath("$.blogRecheck.revived").value(1))
+				.andExpect(jsonPath("$.blogRecheck.searches").value(12))
+				.andExpect(jsonPath("$.blogRecheck.dailyLimit").value(500))
+				.andExpect(jsonPath("$.blogRecheck.quotaHit").value(true))
+				.andExpect(jsonPath("$.blogRecheck.running").value(false));
 	}
 
 	@Test

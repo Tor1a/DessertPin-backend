@@ -23,6 +23,8 @@ import com.dessertpin.menu.MenuNotDeletableException;
 import com.dessertpin.menu.MenuNotFoundException;
 import com.dessertpin.menu.photo.InvalidPhotoException;
 import com.dessertpin.place.InvalidUpdatesRequestException;
+import com.dessertpin.recheck.BlogRecheckAlreadyRunningException;
+import com.dessertpin.recheck.BlogRecheckDisabledException;
 import com.dessertpin.report.InvalidReportException;
 import com.dessertpin.report.ReportDecisionException;
 import com.dessertpin.search.decision.SearchDecisionException;
@@ -277,6 +279,17 @@ public class GlobalExceptionHandler {
 				.body(new ApiError("DISCOVERY_ALREADY_RUNNING", e.getMessage()));
 	}
 
+	@ExceptionHandler(BlogRecheckAlreadyRunningException.class)
+	ResponseEntity<ApiError> blogRecheckRunning(BlogRecheckAlreadyRunningException e) {
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiError("BLOG_RECHECK_RUNNING", e.getMessage()));
+	}
+
+	@ExceptionHandler(BlogRecheckDisabledException.class)
+	ResponseEntity<ApiError> blogRecheckDisabled(BlogRecheckDisabledException e) {
+		return ResponseEntity.badRequest().body(new ApiError("BLOG_RECHECK_DISABLED", e.getMessage()));
+	}
+
 	@ExceptionHandler(SearchDecisionException.class)
 	ResponseEntity<ApiError> searchDecision(SearchDecisionException e) {
 		return ResponseEntity.status(e.getStatus()).body(new ApiError(e.getCode(), e.getMessage()));
@@ -293,7 +306,7 @@ public class GlobalExceptionHandler {
 				status = HttpStatus.SERVICE_UNAVAILABLE;
 				body = new ApiError("TREND_SOURCE_UNAVAILABLE", "검색 추이 API 키가 설정되지 않았습니다.");
 			}
-			case RATE_LIMITED -> {
+			case RATE_LIMITED, DAILY_QUOTA -> {
 				status = HttpStatus.SERVICE_UNAVAILABLE;
 				body = new ApiError("TREND_RATE_LIMITED", "검색 추이 호출 한도를 넘었습니다. 내일 다시 시도하세요.");
 			}

@@ -61,7 +61,7 @@ class DiscoveryServiceTest extends IntegrationTest {
 	private static List<BlogPost> 글(String word, int count, LocalDate date, String prefix) {
 		List<BlogPost> posts = new ArrayList<>();
 		for (int i = 0; i < count; i++) {
-			posts.add(new BlogPost("https://blog.example/" + prefix + i, word, date));
+			posts.add(new BlogPost("https://blog.example/" + prefix + i, word, date, ""));
 		}
 		return posts;
 	}
@@ -87,7 +87,7 @@ class DiscoveryServiceTest extends IntegrationTest {
 
 	@Test
 	void 같은_글은_한_번만_센다() {
-		List<BlogPost> same = List.of(new BlogPost("https://blog.example/a", "머랭롤", TODAY));
+		List<BlogPost> same = List.of(new BlogPost("https://blog.example/a", "머랭롤", TODAY, ""));
 		source.willReturn("디저트", 1, same);
 		source.willReturn("신상 디저트", 1, same);
 
@@ -102,7 +102,7 @@ class DiscoveryServiceTest extends IntegrationTest {
 
 	@Test
 	void 한_제목에_같은_단어가_여러_번_나와도_한_번() {
-		source.willReturn("디저트", 1, List.of(new BlogPost("https://blog.example/a", "머랭롤 머랭롤 머랭롤", TODAY)));
+		source.willReturn("디저트", 1, List.of(new BlogPost("https://blog.example/a", "머랭롤 머랭롤 머랭롤", TODAY, "")));
 
 		service.runOnce();
 
@@ -327,6 +327,13 @@ class DiscoveryServiceTest extends IntegrationTest {
 	}
 
 	@Test
+	void 네이버_일별_한도_초과는_RATE_LIMITED로_기록한다() {
+		source.willFail(Reason.DAILY_QUOTA);
+
+		assertThat(service.runOnce().getCollectStatus()).isEqualTo("RATE_LIMITED");
+	}
+
+	@Test
 	void 네이버_인증_실패와_일반_실패는_각각_기록한다() {
 		source.willFail(Reason.AUTH_FAILED);
 		assertThat(service.runOnce().getCollectStatus()).isEqualTo("AUTH_FAILED");
@@ -349,11 +356,11 @@ class DiscoveryServiceTest extends IntegrationTest {
 	void 제목_예시는_세_개까지_100자로() {
 		String long100 = "머랭롤 " + "a".repeat(150);
 		source.willReturn("디저트", 1, List.of(
-			new BlogPost("https://blog.example/1", long100, TODAY),
-			new BlogPost("https://blog.example/2", long100, TODAY),
-			new BlogPost("https://blog.example/3", "머랭롤 <b>둘째</b>", TODAY),
-			new BlogPost("https://blog.example/4", "머랭롤 셋째", TODAY),
-			new BlogPost("https://blog.example/5", "머랭롤 넷째", TODAY)));
+			new BlogPost("https://blog.example/1", long100, TODAY, ""),
+			new BlogPost("https://blog.example/2", long100, TODAY, ""),
+			new BlogPost("https://blog.example/3", "머랭롤 <b>둘째</b>", TODAY, ""),
+			new BlogPost("https://blog.example/4", "머랭롤 셋째", TODAY, ""),
+			new BlogPost("https://blog.example/5", "머랭롤 넷째", TODAY, "")));
 
 		service.runOnce();
 		service.runOnce();
@@ -366,10 +373,10 @@ class DiscoveryServiceTest extends IntegrationTest {
 	@Test
 	void 미래_날짜와_35일_넘은_글은_버린다() {
 		source.willReturn("디저트", 1, List.of(
-			new BlogPost("https://blog.example/future", "머랭롤", TODAY.plusDays(1)),
-			new BlogPost("https://blog.example/old", "머랭롤", TODAY.minusDays(36)),
-			new BlogPost("https://blog.example/edge", "머랭롤", TODAY.minusDays(35)),
-			new BlogPost("https://blog.example/today", "머랭롤", TODAY)));
+			new BlogPost("https://blog.example/future", "머랭롤", TODAY.plusDays(1), ""),
+			new BlogPost("https://blog.example/old", "머랭롤", TODAY.minusDays(36), ""),
+			new BlogPost("https://blog.example/edge", "머랭롤", TODAY.minusDays(35), ""),
+			new BlogPost("https://blog.example/today", "머랭롤", TODAY, "")));
 
 		DiscoveryRun run = service.runOnce();
 

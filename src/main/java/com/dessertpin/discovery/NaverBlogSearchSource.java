@@ -4,6 +4,7 @@ import com.dessertpin.trend.NaverTrendProperties;
 import com.dessertpin.trend.TrendSourceException;
 import com.dessertpin.trend.TrendSourceException.Reason;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -24,6 +25,7 @@ public class NaverBlogSearchSource implements BlogTitleSource {
 	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
 	private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
 	private static final DateTimeFormatter POST_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+	private static final String DAILY_QUOTA_MARKER = "일별 사용량 한도";
 
 	private static final JsonMapper JSON = JsonMapper.builder()
 		.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -77,10 +79,11 @@ public class NaverBlogSearchSource implements BlogTitleSource {
 				.body(String.class);
 			return toPosts(raw == null || raw.isBlank() ? null : JSON.readValue(raw, Response.class));
 		} catch (RestClientResponseException e) {
-			// 응답 본문·요청 헤더는 메시지에 넣지 않는다(키 노출 방지). 상태 코드만 적는다.
+			// 응답 본문·요청 헤더는 메시지에 넣지 않는다(키 노출 방지). 상태 코드만 적고, 본문은 한도 구분에만 쓴다.
 			int status = e.getStatusCode().value();
 			Reason reason = switch (status) {
-				case 429 -> Reason.RATE_LIMITED;
+				case 429 -> e.getResponseBodyAsString(StandardCharsets.UTF_8).contains(DAILY_QUOTA_MARKER)
+					? Reason.DAILY_QUOTA : Reason.RATE_LIMITED;
 				case 401, 403 -> Reason.AUTH_FAILED;
 				default -> Reason.FAILED;
 			};
@@ -106,7 +109,8 @@ public class NaverBlogSearchSource implements BlogTitleSource {
 			} catch (RuntimeException e) {
 				continue;
 			}
-			posts.add(new BlogPost(item.link().strip(), item.title() == null ? "" : item.title(), date));
+			posts.add(new BlogPost(item.link().strip(), item.title() == null ? "" : item.title(), date,
+				item.description() == null ? "" : item.description()));
 		}
 		return List.copyOf(posts);
 	}
@@ -118,6 +122,6 @@ public class NaverBlogSearchSource implements BlogTitleSource {
 	record Response(List<Item> items) {
 	}
 
-	record Item(String title, String link, String postdate) {
+	record Item(String title, String link, String postdate, String description) {
 	}
 }

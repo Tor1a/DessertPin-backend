@@ -50,6 +50,8 @@ class SurveyDueApiTest extends IntegrationTest {
 		overdue = SurveyFixtures.independentStore(jdbc);
 		unchecked = SurveyFixtures.independentStore(jdbc);
 		SurveyFixtures.store(jdbc, "CONVENIENCE", "ACTIVE");
+		// 기한이 할 일이 되는 것은 FREQUENT 매장뿐이다.
+		jdbc.update("update stores set check_tier = 'FREQUENT'");
 		checkedAt(overdue, NOW.minus(Duration.ofDays(8)));
 		checkedAt(fresh, NOW.minus(Duration.ofDays(1)));
 	}
@@ -67,19 +69,29 @@ class SurveyDueApiTest extends IntegrationTest {
 		return mvc.perform(admin.auth(get("/api/admin/survey" + query))).andExpect(status().isOk());
 	}
 
-	private static void expectCounts(ResultActions result, int unchecked, int overdue, int total) throws Exception {
-		result.andExpect(jsonPath("$.counts.unchecked").value(unchecked))
+	private static void expectCounts(ResultActions result, int unchecked, int overdue, int total, int todo)
+			throws Exception {
+		result.andExpect(jsonPath("$.counts.todo").value(todo))
+				.andExpect(jsonPath("$.counts.unchecked").value(unchecked))
 				.andExpect(jsonPath("$.counts.overdue").value(overdue))
 				.andExpect(jsonPath("$.counts.total").value(total));
 	}
 
 	@Test
-	void 기한_지난_매장만_거르고_개수는_전체를_센다() throws Exception {
+	void 기한_지난_FREQUENT_매장만_거르고_개수는_전체를_센다() throws Exception {
 		ResultActions result = survey("?due=true")
 				.andExpect(jsonPath("$.stores.length()").value(2))
 				.andExpect(jsonPath("$.stores[0].id").value(unchecked.toString()))
-				.andExpect(jsonPath("$.stores[1].id").value(overdue.toString()));
-		expectCounts(result, 1, 1, 3);
+				.andExpect(jsonPath("$.stores[1].id").value(overdue.toString()))
+				.andExpect(jsonPath("$.stores[0].todoReasons[0]").value("FREQUENT"));
+		expectCounts(result, 1, 1, 3, 2);
+	}
+
+	@Test
+	void 기한_지난_WEEKLY_매장은_할_일이_아니지만_개수에는_든다() throws Exception {
+		jdbc.update("update stores set check_tier = 'WEEKLY'");
+		ResultActions result = survey("?due=true").andExpect(jsonPath("$.stores").isEmpty());
+		expectCounts(result, 1, 1, 3, 0);
 	}
 
 	@Test
@@ -88,8 +100,9 @@ class SurveyDueApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.stores.length()").value(3))
 				.andExpect(jsonPath("$.stores[0].id").value(unchecked.toString()))
 				.andExpect(jsonPath("$.stores[1].id").value(overdue.toString()))
-				.andExpect(jsonPath("$.stores[2].id").value(fresh.toString()));
-		expectCounts(result, 1, 1, 3);
+				.andExpect(jsonPath("$.stores[2].id").value(fresh.toString()))
+				.andExpect(jsonPath("$.stores[2].todoReasons").isEmpty());
+		expectCounts(result, 1, 1, 3, 2);
 	}
 
 	@Test
@@ -101,14 +114,14 @@ class SurveyDueApiTest extends IntegrationTest {
 		ResultActions result = survey("?areaId=" + area + "&due=true")
 				.andExpect(jsonPath("$.stores.length()").value(1))
 				.andExpect(jsonPath("$.stores[0].id").value(unchecked.toString()));
-		expectCounts(result, 1, 0, 2);
+		expectCounts(result, 1, 0, 2, 1);
 	}
 
 	@Test
-	void 기한_지난_매장이_없으면_빈_목록과_개수를_준다() throws Exception {
+	void 할_일이_없으면_빈_목록과_개수를_준다() throws Exception {
 		checkedAt(unchecked, NOW);
 		checkedAt(overdue, NOW);
 		ResultActions result = survey("?due=true").andExpect(jsonPath("$.stores").isEmpty());
-		expectCounts(result, 0, 0, 3);
+		expectCounts(result, 0, 0, 3, 0);
 	}
 }

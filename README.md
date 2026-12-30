@@ -102,7 +102,8 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/stores`, `POST /api/admin/stores` | 매장 목록, 등록 |
 | `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등). 조사 주기 말고 공개 화면에 영향을 주는 값이 실제로 바뀌면 재생성 요청 |
 | `DELETE /api/admin/stores/{id}` | 한 번도 공개하지 않은 매장만 삭제(조사 기록·판매 관계·상권 연결 포함). 공개했거나 공개한 적이 있으면 409 `STORE_NOT_DELETABLE` |
-| `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장·체인 지점 행(미조사 먼저, 그다음 조사가 급한 순) |
+| `GET /api/admin/survey[?areaId=&due=]` | 조사 표: 메뉴 열, 개인 매장·체인 지점 행(재확인 요청 먼저, 그다음 미조사·조사가 급한 순). `due=true`면 할 일 매장만: 최근 14일 안에 자동으로 숨긴 유행 메뉴 판매 기록이 있고 그 뒤 조사하지 않은 매장(`AUTO_HIDDEN`), 제보 재확인 요청이 있는 매장(`REPORT`), 조사 주기 `FREQUENT`이고 기한이 지난 매장(`FREQUENT`). 행의 `todoReasons`에 까닭을, 판매 기록의 `verifiedBy`(`MANUAL`·`AUTO`)에 마지막 확인 출처를 담는다. `counts`(미조사·기한 지남·전체·할 일)는 항상 거르기 전 기준 |
+| `GET /api/admin/dashboard` | 관리자 홈: 조사 할 일(`survey.todo`, 상위 5곳), 승격·후보·검색어·재확인·제보 요약, 블로그 자동 재확인 마지막 실행(`blogRecheck`, 기록이 없으면 null) |
 | `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지). 항목의 `newLaunch`는 그 매장에 판매 기록이 없는 메뉴를 처음 등재하는 `FOUND`에만 쓸 수 있고 그 밖에는 400. 응답의 `supplySignals`는 새로 남긴 공급 신호 수 |
 | `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |
 | `GET /api/admin/discoveries` | 새로 발견된 후보 목록(최근 7일 건수 내림차순)과 마지막 실행 기록, 실행 중 여부 |
@@ -110,6 +111,8 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/admin/discoveries/{id}/register` | 후보를 새 후보 메뉴로 등록(`{name, slug}`, 201 `{menuId}`). 단어가 이름과 다르면 표기로도 추가한다 |
 | `POST /api/admin/discoveries/{id}/merge` | 후보를 기존 메뉴의 표기로 추가(`{menuId}`, 200 `{menuId}`) |
 | `POST /api/admin/discoveries/{id}/dismiss` | 후보 무시(204). 세 결정 모두 이미 결정된 후보면 409 `DISCOVERY_ALREADY_DECIDED`, 없는 후보면 404 `DISCOVERY_NOT_FOUND` |
+| `POST /api/admin/blog-recheck/run` | 블로그 자동 재확인을 지금 실행(202). 이미 실행 중이면 409 `BLOG_RECHECK_RUNNING`, 하루 상한(`BLOG_RECHECK_DAILY_LIMIT`)이 0이면 400 `BLOG_RECHECK_DISABLED`. 매일 06:40(KST)에도 실행 |
+| `GET /api/admin/blog-recheck/runs/latest` | 블로그 자동 재확인의 마지막 실행 기록(건수·검색 수·하루 상한·실행 중 여부). 기록이 없으면 204 |
 | `GET /api/admin/searches/unmatched` | 최근 30일 결과 0건 검색어(최대 100개) |
 | `GET /api/public/menus[?status=]` | 공개 메뉴 목록 |
 | `GET /api/public/menus/{slug}` | 공개 메뉴 한 건 |
