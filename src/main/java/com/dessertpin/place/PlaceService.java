@@ -52,7 +52,7 @@ public class PlaceService {
 	public HomeResponse home() {
 		Instant since = Instant.now(clock).minus(30, ChronoUnit.DAYS);
 		return new HomeResponse(repository.findNewlyTrending(since), repository.findArrivals(since),
-				repository.findTrendingMenus());
+				repository.findTrendingMenus(), repository.findTrendingWithStores());
 	}
 
 	/** areas와 menus는 쉼표로 구분한 slug 목록이다. since는 90일 전부터 지금까지로 자른다. */

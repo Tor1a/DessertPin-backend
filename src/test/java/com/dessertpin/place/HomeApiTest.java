@@ -137,6 +137,60 @@ class HomeApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 유행_디저트는_유행_메뉴만_판매_매장이_많은_순으로_주고_지역별로_판매_상권을_모두_붙인다() throws Exception {
+		trendingSince("old", "오래된", "TRENDING", 20);
+		trendingSince("new", "새것", "TRENDING", 1);
+		trendingSince("newer", "더새것", "TRENDING", 0);
+		trendingSince("steady", "스테디", "STEADY", 2);
+		int m = jdbc.queryForObject("select id from menus where slug = 'old'", Integer.class);
+		int hongdae = area("hongdae", "홍대");
+		int gangnam = area("gangnam", "강남");
+		int seongsu = area("seongsu", "성수");
+		int pangyo = area("pangyo", "판교");
+		for (String name : List.of("가", "나", "다")) {
+			PublicFixtures.sell(jdbc, store(name, hongdae), m, null, "1 day");
+		}
+		for (String name : List.of("라", "마")) {
+			PublicFixtures.sell(jdbc, store(name, gangnam), m, null, "1 day");
+		}
+		PublicFixtures.sell(jdbc, store("바", seongsu), m, null, "1 day");
+		PublicFixtures.sell(jdbc, store("사", sinjung), m, null, "1 day");
+		// 상권이 없는 매장은 지역의 매장 수와 그 외 매장 수에 센다.
+		PublicFixtures.sell(jdbc, store("아"), m, null, "1 day");
+		// 두 상권에 걸친 매장은 지역 매장 수에서 한 번만 센다.
+		PublicFixtures.sell(jdbc, store("자", hongdae, gangnam), m, null, "1 day");
+		UUID cha = store("차", pangyo);
+		UUID ka = store("카");
+		jdbc.update("update stores set address = '경기도 성남시 ' || name where id in (?, ?)", cha, ka);
+		PublicFixtures.sell(jdbc, cha, m, null, "1 day");
+		PublicFixtures.sell(jdbc, ka, m, null, "1 day");
+
+		List<String> slugs = read("$.trending[*].slug");
+
+		// 매장이 많은 순, 매장 수가 같으면 유행 시작 최신순이다.
+		assertThat(slugs).containsExactly("old", "newer", "new");
+		List<String> seoulAreas = read("$.trending[0].regions[0].areas[*].slug");
+		// 상권은 매장 수가 많은 순, 같으면 이름순이다.
+		assertThat(seoulAreas).containsExactly("hongdae", "gangnam", "seongsu", "sinjung");
+		home().andExpect(jsonPath("$.trending[0].name").value("오래된"))
+				.andExpect(jsonPath("$.trending[0].trendingAt").isNotEmpty())
+				.andExpect(jsonPath("$.trending[0].storeCount").value(11))
+				.andExpect(jsonPath("$.trending[0].regions.length()").value(2))
+				.andExpect(jsonPath("$.trending[0].regions[0].name").value("서울"))
+				.andExpect(jsonPath("$.trending[0].regions[0].storeCount").value(9))
+				.andExpect(jsonPath("$.trending[0].regions[0].otherStoreCount").value(1))
+				.andExpect(jsonPath("$.trending[0].regions[0].areas[0].name").value("홍대"))
+				.andExpect(jsonPath("$.trending[0].regions[0].areas[0].storeCount").value(4))
+				.andExpect(jsonPath("$.trending[0].regions[0].areas[1].storeCount").value(3))
+				.andExpect(jsonPath("$.trending[0].regions[1].name").value("경기"))
+				.andExpect(jsonPath("$.trending[0].regions[1].storeCount").value(2))
+				.andExpect(jsonPath("$.trending[0].regions[1].otherStoreCount").value(1))
+				.andExpect(jsonPath("$.trending[0].regions[1].areas[0].slug").value("pangyo"))
+				.andExpect(jsonPath("$.trending[2].storeCount").value(0))
+				.andExpect(jsonPath("$.trending[2].regions.length()").value(0));
+	}
+
+	@Test
 	void 한글_이름은_가나다순이다() throws Exception {
 		menu("ha", "하");
 		menu("ganadara", "가나다라");
