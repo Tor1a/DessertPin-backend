@@ -1,9 +1,9 @@
 package com.dessertpin.place;
 
 import com.dessertpin.place.dto.AreaMenuResponse;
-import com.dessertpin.place.dto.AreaRef;
 import com.dessertpin.place.dto.HomeResponse;
 import com.dessertpin.place.dto.MenuPlacesResponse;
+import com.dessertpin.place.dto.PublicArea;
 import com.dessertpin.place.dto.StoreRef;
 import com.dessertpin.place.dto.UpdatesResponse;
 import java.time.Instant;
@@ -37,7 +37,7 @@ public class PublicPlaceController {
 	}
 
 	@GetMapping("/areas")
-	List<AreaRef> areas() {
+	List<PublicArea> areas() {
 		return service.areas();
 	}
 
