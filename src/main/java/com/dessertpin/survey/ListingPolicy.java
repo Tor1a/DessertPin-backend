@@ -9,6 +9,9 @@ public final class ListingPolicy {
 	/** 근거 게시물이 이만큼보다 오래됐으면 새로 등재하지 않는다. */
 	public static final int EVIDENCE_MAX_AGE_DAYS = 30;
 
+	/** 자동 숨김이 조사 할 일에 머무는 기간. */
+	public static final Duration AUTO_HIDDEN_TODO_WINDOW = Duration.ofDays(14);
+
 	public static final Duration FREQUENT = Duration.ofHours(60);
 	public static final Duration WEEKLY = Duration.ofDays(7);
 	public static final Duration MONTHLY = Duration.ofDays(28);

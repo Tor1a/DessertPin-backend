@@ -5,6 +5,10 @@ import com.dessertpin.menu.Menu;
 import com.dessertpin.menu.MenuRepository;
 import com.dessertpin.menu.MenuService;
 import com.dessertpin.menu.MenuStatus;
+import com.dessertpin.recheck.BlogRecheckRunRepository;
+import com.dessertpin.recheck.BlogRecheckRunner;
+import com.dessertpin.recheck.BlogRecheckService;
+import com.dessertpin.recheck.dto.BlogRecheckRunResponse;
 import com.dessertpin.report.ReportQueryService;
 import com.dessertpin.search.SearchService;
 import com.dessertpin.search.dto.UnmatchedSearch;
@@ -50,6 +54,9 @@ public class DashboardService {
 	private final JdbcTemplate jdbc;
 	private final StoreRecheckRepository rechecks;
 	private final ReportQueryService reports;
+	private final BlogRecheckRunRepository blogRecheckRuns;
+	private final BlogRecheckRunner blogRecheckRunner;
+	private final BlogRecheckService blogRecheckService;
 
 	public DashboardResponse dashboard() {
 		List<Menu> candidates = menus.findAllByStatusInOrderByIdAsc(List.of(MenuStatus.CANDIDATE));
@@ -57,18 +64,27 @@ public class DashboardService {
 		return new DashboardResponse(survey(), promotable(candidates, progress),
 				new DashboardResponse.Discoveries(discoveries.pendingTerms().size()), unmatched(),
 				noStoreViews(), nearPromotion(candidates, progress), risingUnsurveyed(), rechecks(),
-				new DashboardResponse.Reports(reports.pendingGroupCount()));
+				new DashboardResponse.Reports(reports.pendingGroupCount()), blogRecheck());
 	}
 
 	private DashboardResponse.Survey survey() {
-		SurveyQueryService.DueSummary summary = surveys.dueSummary(null);
+		SurveyQueryService.TodoSummary summary = surveys.todoSummary(null);
 		SurveyCounts counts = summary.counts();
-		List<DashboardResponse.DueStore> top = summary.dueStores().stream()
+		List<DashboardResponse.DueStore> top = summary.todoStores().stream()
 				.limit(TOP_STORES)
 				.map(s -> new DashboardResponse.DueStore(s.getId(), s.getName(), s.getLastCheckedAt(),
 						SurveyDue.dueAt(s)))
 				.toList();
-		return new DashboardResponse.Survey(counts.unchecked(), counts.overdue(), top);
+		return new DashboardResponse.Survey(counts.todo(), counts.unchecked(), counts.overdue(), top);
+	}
+
+	/** 마지막 실행 기록. 기록이 없으면 null. */
+	private BlogRecheckRunResponse blogRecheck() {
+		// 실행 중 여부를 먼저 읽는다(관리자 API와 같은 까닭).
+		boolean running = blogRecheckRunner.isRunning();
+		return blogRecheckRuns.latest()
+				.map(run -> BlogRecheckRunResponse.of(run, blogRecheckService.dailyLimit(), running))
+				.orElse(null);
 	}
 
 	private DashboardResponse.Rechecks rechecks() {

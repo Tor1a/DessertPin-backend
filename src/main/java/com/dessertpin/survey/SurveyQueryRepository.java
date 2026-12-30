@@ -44,6 +44,22 @@ public interface SurveyQueryRepository extends Repository<MenuCheck, Long> {
 		""")
 	List<StoreMenu> findDefaultListings(@Param("storeIds") Collection<UUID> storeIds);
 
+	/**
+	 * 유행 메뉴의 판매 기록이 since 이후 자동으로 숨겨졌고, 그 뒤로 사람이 조사하지 않은 매장. 판매 종료나 운영자 숨김으로
+	 * 바뀐 기록에 남은 auto_hidden_at은 세지 않는다.
+	 */
+	@Query(value = """
+		select distinct sm.store_id
+		from store_menus sm
+		join menus m on m.id = sm.menu_id
+		join stores s on s.id = sm.store_id
+		where sm.is_active and sm.hidden_reason = 'STALE' and sm.auto_hidden_at >= :since
+		  and m.status = 'TRENDING'
+		  and (greatest(s.last_checked_at, s.last_partial_checked_at) is null
+		    or greatest(s.last_checked_at, s.last_partial_checked_at) < sm.auto_hidden_at)
+		""", nativeQuery = true)
+	List<UUID> findAutoHiddenTodoStoreIds(@Param("since") Instant since);
+
 	/** 매장·메뉴별로 가장 최근 조사 한 건씩. */
 	@Query(value = """
 		select distinct on (store_id, menu_id)

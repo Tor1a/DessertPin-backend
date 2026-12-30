@@ -1,16 +1,19 @@
 package com.dessertpin.dashboard;
 
+import com.dessertpin.recheck.dto.BlogRecheckRunResponse;
 import com.dessertpin.signal.SignalProgress;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** 관리자 홈의 오늘 할 일. */
+/** 관리자 홈의 오늘 할 일. blogRecheck는 블로그 자동 재확인의 마지막 실행이고, 실행 기록이 없으면 null. */
 public record DashboardResponse(Survey survey, List<PromotableMenu> promotable, Discoveries discoveries,
 		Searches searches, NoStoreViews noStoreViews, List<NearPromotion> nearPromotion,
-		List<RisingUnsurveyed> risingUnsurveyed, Rechecks rechecks, Reports reports) {
+		List<RisingUnsurveyed> risingUnsurveyed, Rechecks rechecks, Reports reports,
+		BlogRecheckRunResponse blogRecheck) {
 
-	public record Survey(int unchecked, int overdue, List<DueStore> top) {
+	/** todo는 할 일 매장 수, top은 할 일 매장 상위(조사 화면 할 일 보기와 같은 순서). */
+	public record Survey(int todo, int unchecked, int overdue, List<DueStore> top) {
 	}
 
 	/** lastCheckedAt과 dueAt은 미조사 매장이면 null. */
