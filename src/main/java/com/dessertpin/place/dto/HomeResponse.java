@@ -4,7 +4,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-public record HomeResponse(List<NewlyTrending> newlyTrending, List<AreaArrivals> arrivals, List<MenuRef> tracking) {
+/** trending은 홈 맨 위의 유행 디저트 목록이다. 유행 시작 최신순. */
+public record HomeResponse(List<NewlyTrending> newlyTrending, List<AreaArrivals> arrivals, List<MenuRef> tracking,
+		List<TrendingMenu> trending) {
 
 	public record NewlyTrending(String slug, String name, Instant trendingAt) {
 	}
@@ -17,5 +19,13 @@ public record HomeResponse(List<NewlyTrending> newlyTrending, List<AreaArrivals>
 	}
 
 	public record MenuRef(String slug, String name) {
+	}
+
+	/** storeCount는 상권과 무관한 공개 판매 매장 수, areaCount는 판매 매장이 있는 상권 수, areas는 매장이 많은 상권 3곳이다. */
+	public record TrendingMenu(String slug, String name, Instant trendingAt, int storeCount, int areaCount,
+			List<AreaStoreCount> areas) {
+	}
+
+	public record AreaStoreCount(String slug, String name, int storeCount) {
 	}
 }

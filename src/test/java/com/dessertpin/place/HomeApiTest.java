@@ -137,6 +137,47 @@ class HomeApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 유행_디저트는_유행_메뉴만_최신순으로_주고_판매_매장_수와_많이_파는_상권을_붙인다() throws Exception {
+		trendingSince("old", "오래된", "TRENDING", 20);
+		trendingSince("new", "새것", "TRENDING", 1);
+		trendingSince("steady", "스테디", "STEADY", 2);
+		int m = jdbc.queryForObject("select id from menus where slug = 'old'", Integer.class);
+		int hongdae = area("hongdae", "홍대");
+		int gangnam = area("gangnam", "강남");
+		int seongsu = area("seongsu", "성수");
+		for (String name : List.of("가", "나", "다")) {
+			PublicFixtures.sell(jdbc, store(name, hongdae), m, null, "1 day");
+		}
+		for (String name : List.of("라", "마")) {
+			PublicFixtures.sell(jdbc, store(name, gangnam), m, null, "1 day");
+		}
+		PublicFixtures.sell(jdbc, store("바", seongsu), m, null, "1 day");
+		PublicFixtures.sell(jdbc, store("사", sinjung), m, null, "1 day");
+		// 상권이 없는 매장도 매장 수에는 센다.
+		PublicFixtures.sell(jdbc, store("아"), m, null, "1 day");
+		// 두 상권에 걸친 매장은 매장 수에서 한 번만 센다.
+		PublicFixtures.sell(jdbc, store("자", hongdae, gangnam), m, null, "1 day");
+
+		List<String> slugs = read("$.trending[*].slug");
+
+		assertThat(slugs).containsExactly("new", "old");
+		home().andExpect(jsonPath("$.trending[0].name").value("새것"))
+				.andExpect(jsonPath("$.trending[0].storeCount").value(0))
+				.andExpect(jsonPath("$.trending[0].areas.length()").value(0))
+				.andExpect(jsonPath("$.trending[0].trendingAt").isNotEmpty())
+				.andExpect(jsonPath("$.trending[1].storeCount").value(9))
+				.andExpect(jsonPath("$.trending[1].areaCount").value(4))
+				.andExpect(jsonPath("$.trending[1].areas.length()").value(3))
+				.andExpect(jsonPath("$.trending[1].areas[0].slug").value("hongdae"))
+				.andExpect(jsonPath("$.trending[1].areas[0].name").value("홍대"))
+				.andExpect(jsonPath("$.trending[1].areas[0].storeCount").value(4))
+				.andExpect(jsonPath("$.trending[1].areas[1].slug").value("gangnam"))
+				.andExpect(jsonPath("$.trending[1].areas[1].storeCount").value(3))
+				// 매장 수가 같으면 이름순이다.
+				.andExpect(jsonPath("$.trending[1].areas[2].slug").value("seongsu"));
+	}
+
+	@Test
 	void 한글_이름은_가나다순이다() throws Exception {
 		menu("ha", "하");
 		menu("ganadara", "가나다라");

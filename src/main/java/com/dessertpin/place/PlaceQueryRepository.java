@@ -4,9 +4,11 @@ import com.dessertpin.menu.chain.ChainMatchType;
 import com.dessertpin.place.dto.AreaRef;
 import com.dessertpin.place.dto.ChainNote;
 import com.dessertpin.place.dto.HomeResponse.AreaArrivals;
+import com.dessertpin.place.dto.HomeResponse.AreaStoreCount;
 import com.dessertpin.place.dto.HomeResponse.ArrivalEntry;
 import com.dessertpin.place.dto.HomeResponse.MenuRef;
 import com.dessertpin.place.dto.HomeResponse.NewlyTrending;
+import com.dessertpin.place.dto.HomeResponse.TrendingMenu;
 import com.dessertpin.place.dto.StoreRef;
 import com.dessertpin.place.dto.UpdatesResponse.UpdateItem;
 import com.dessertpin.survey.PurchaseMode;
@@ -150,6 +152,39 @@ public class PlaceQueryRepository {
 				limit 10
 				""", (rs, i) -> new NewlyTrending(rs.getString("slug"), rs.getString("name"),
 				instant(rs, "trending_at")), since.atOffset(ZoneOffset.UTC));
+	}
+
+	/** 유행 메뉴를 유행 시작 최신순(같으면 이름순)으로, 공개 판매 매장 수와 매장이 많은 상권 3곳을 붙여 준다. */
+	List<TrendingMenu> findTrendingWithStores() {
+		Map<Integer, List<AreaStoreCount>> areasByMenu = new HashMap<>();
+		Map<Integer, Integer> areaCounts = new HashMap<>();
+		jdbc.query("""
+				select v.menu_id, a.slug, a.name, count(distinct v.store_id) as store_count
+				from public_store_menus v
+				join store_areas sa on sa.store_id = v.store_id
+				join areas a on a.id = sa.area_id
+				group by v.menu_id, a.slug, a.name
+				order by v.menu_id, store_count desc, a.name collate "C", a.slug
+				""", rs -> {
+			int menuId = rs.getInt("menu_id");
+			areaCounts.merge(menuId, 1, Integer::sum);
+			List<AreaStoreCount> areas = areasByMenu.computeIfAbsent(menuId, id -> new ArrayList<>());
+			if (areas.size() < 3) {
+				areas.add(new AreaStoreCount(rs.getString("slug"), rs.getString("name"), rs.getInt("store_count")));
+			}
+		});
+		return jdbc.query("""
+				select m.id, m.slug, m.name, m.trending_at,
+				       (select count(distinct v.store_id) from public_store_menus v where v.menu_id = m.id) as store_count
+				from menus m
+				where m.status = 'TRENDING'
+				order by m.trending_at desc nulls last, m.name collate "C"
+				""", (rs, i) -> {
+			int id = rs.getInt("id");
+			return new TrendingMenu(rs.getString("slug"), rs.getString("name"), instant(rs, "trending_at"),
+					rs.getInt("store_count"), areaCounts.getOrDefault(id, 0),
+					List.copyOf(areasByMenu.getOrDefault(id, List.of())));
+		});
 	}
 
 	List<MenuRef> findTrendingMenus() {
