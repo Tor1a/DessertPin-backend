@@ -385,4 +385,30 @@ class SurveyApiTest extends IntegrationTest {
 				.andExpect(jsonPath("$.stores[0].lastCheckedAt").value(Matchers.nullValue()))
 				.andExpect(jsonPath("$.stores[0].dueAt").value(Matchers.nullValue()));
 	}
+
+	@Test
+	void 사람_조사로_확인하면_등재_확인_되살림_모두_수동_확인이_된다() throws Exception {
+		UUID store = SurveyFixtures.independentStore(jdbc);
+		int menu = SurveyFixtures.menu(jdbc, "a", "TRENDING");
+		String stale = "update store_menus set verified_by = 'AUTO', auto_miss_count = 2, auto_hidden_at = now()";
+
+		submit(store, UUID.randomUUID(), visit(menu)).andExpect(status().isOk());
+		수동_확인_상태다();
+
+		jdbc.update(stale);
+		submit(store, UUID.randomUUID(), visit(menu)).andExpect(status().isOk());
+		수동_확인_상태다();
+
+		submit(store, UUID.randomUUID(), plain(menu, "ENDED")).andExpect(status().isOk());
+		jdbc.update(stale);
+		submit(store, UUID.randomUUID(), visit(menu)).andExpect(status().isOk());
+		수동_확인_상태다();
+	}
+
+	private void 수동_확인_상태다() {
+		assertThat(jdbc.queryForMap("select verified_by, auto_miss_count, auto_hidden_at from store_menus"))
+				.containsEntry("verified_by", "MANUAL")
+				.containsEntry("auto_miss_count", 0)
+				.containsEntry("auto_hidden_at", null);
+	}
 }
