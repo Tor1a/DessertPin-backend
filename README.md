@@ -102,7 +102,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `GET /api/admin/stores`, `POST /api/admin/stores` | 매장 목록, 등록 |
 | `PATCH /api/admin/stores/{id}` | 매장 수정(유형, 조사 주기, 상태, 공개 여부, 상권 등). 조사 주기 말고 공개 화면에 영향을 주는 값이 실제로 바뀌면 재생성 요청 |
 | `DELETE /api/admin/stores/{id}` | 한 번도 공개하지 않은 매장만 삭제(조사 기록·판매 관계·상권 연결 포함). 공개했거나 공개한 적이 있으면 409 `STORE_NOT_DELETABLE` |
-| `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장 행(미조사 먼저, 그다음 조사가 급한 순) |
+| `GET /api/admin/survey[?areaId=]` | 조사 표: 메뉴 열, 개인 매장·체인 지점 행(미조사 먼저, 그다음 조사가 급한 순) |
 | `POST /api/admin/stores/{storeId}/checks` | 매장 한 곳의 조사 저장(`sessionId`로 중복 전송 방지). 항목의 `newLaunch`는 그 매장에 판매 기록이 없는 메뉴를 처음 등재하는 `FOUND`에만 쓸 수 있고 그 밖에는 400. 응답의 `supplySignals`는 새로 남긴 공급 신호 수 |
 | `PATCH /api/admin/store-menus/{id}/hidden` | 판매처를 운영자가 내리거나(`hidden: true`) 다시 올림 |
 | `GET /api/admin/discoveries` | 새로 발견된 후보 목록(최근 7일 건수 내림차순)과 마지막 실행 기록, 실행 중 여부 |
@@ -122,7 +122,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew test   # Testcontainers Post
 | `POST /api/public/area-requests` | 판매처 없는 상권 × 메뉴의 조사 요청(`{visitorId, areaSlug, menuSlug}`, 로그인·CSRF 불필요). 형식 오류만 400 `VALIDATION_FAILED`, 나머지는 저장 여부와 상관없이 204. 한도: 방문자·상권 × 메뉴마다 30일 1건, 방문자당 24시간 10건, 접속 주소당 1시간 10건, 전체 시간당 300건. 요청은 395일 뒤 지운다 |
 | `GET /api/public/areas/{slug}/stores` | 제보 폼에서 고를 상권의 공개 매장 목록(`[{id, name}]`) |
 | `GET /api/admin/reports` | 검수할 제보 묶음(`pending`)과 처리한 묶음 최근 50개(`recent`). 항목의 `changeField`는 `CHANGE` 제보에만 있고 그 밖에는 null |
-| `POST /api/admin/reports/decision` | 제보 묶음 승인·반려(`{key, action, reason?, storeId?}`). 승인해도 공개 정보는 바뀌지 않고 조사 재확인 대상만 남는다. 400 `STORE_REQUIRED`·`STORE_NOT_SURVEYABLE`(영업 중인 개인 매장이 아님)·`MENU_ARCHIVED`, 409 `ALREADY_DECIDED` |
+| `POST /api/admin/reports/decision` | 제보 묶음 승인·반려(`{key, action, reason?, storeId?}`). 승인해도 공개 정보는 바뀌지 않고 조사 재확인 대상만 남는다. 400 `STORE_REQUIRED`·`STORE_NOT_SURVEYABLE`(영업 중인 개인 매장·체인 지점이 아님)·`MENU_ARCHIVED`, 409 `ALREADY_DECIDED` |
 
 변경 요청에는 `X-XSRF-TOKEN` 헤더가 필요하다. 오류 응답은 `{code, message}` 형식이다.
 

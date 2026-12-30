@@ -240,11 +240,11 @@ class AreaMenuApiTest extends IntegrationTest {
 	}
 
 	@Test
-	void 숨김_매장과_체인_매장과_다른_메뉴만_파는_상권은_otherAreas에_없다() throws Exception {
+	void 숨김_매장과_편의점과_다른_메뉴만_파는_상권은_otherAreas에_없다() throws Exception {
 		UUID unpublished = seller("비공개", 100, areaAt("d", "디", 1000));
 		jdbc.update("update stores set is_published = false where id = ?", unpublished);
-		UUID chain = seller("체인", 100, areaAt("e", "이", 2000));
-		jdbc.update("update stores set store_type = 'CHAIN' where id = ?", chain);
+		UUID chain = seller("편의점", 100, areaAt("e", "이", 2000));
+		jdbc.update("update stores set store_type = 'CONVENIENCE' where id = ?", chain);
 		UUID otherMenuStore = PublicFixtures.publicStore(jdbc, "다른메뉴", CENTER_LAT, CENTER_LNG,
 				areaAt("f", "에프", 3000));
 		PublicFixtures.sell(jdbc, otherMenuStore, PublicFixtures.menu(jdbc, "other", "다른", "TRENDING"), null,

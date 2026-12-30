@@ -300,7 +300,7 @@ class AdminReportApiTest extends IntegrationTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "store_type = 'CHAIN'", "store_type = 'UNKNOWN'", "status = 'TEMP_CLOSED'",
+	@ValueSource(strings = { "store_type = 'CONVENIENCE'", "store_type = 'UNKNOWN'", "status = 'TEMP_CLOSED'",
 			"status = 'CLOSED'" })
 	void acceptNonSurveyableStoreIs400(String change) throws Exception {
 		// 제보의 매장이든 관리자가 고른 매장이든 조사 화면에 나오지 않으면 승인하지 않는다.

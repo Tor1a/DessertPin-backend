@@ -43,7 +43,7 @@ public class CoverageService {
 				    end as state
 				  from stores s
 				  left join store_menus sm on sm.store_id = s.id and sm.menu_id = ? and sm.display_name is null
-				  where s.store_type = 'INDEPENDENT' and s.status = 'ACTIVE'
+				  where s.store_type in ('INDEPENDENT', 'CHAIN') and s.status = 'ACTIVE'
 				)
 				select a.id as area_id, a.name as area_name, count(*) as total,
 				       count(*) filter (where st.state = 'UNCHECKED') as unchecked,

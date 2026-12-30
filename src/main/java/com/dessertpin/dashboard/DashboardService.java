@@ -101,7 +101,7 @@ public class DashboardService {
 				.toList();
 	}
 
-	/** 메뉴의 가장 최근 스냅숏이 급상승인데, 판단 불가가 아닌 조사 기록을 가진 영업 중 개인 매장이 없는 메뉴. */
+	/** 메뉴의 가장 최근 스냅숏이 급상승인데, 판단 불가가 아닌 조사 기록을 가진 영업 중 개인 매장·체인 지점이 없는 메뉴. */
 	private List<DashboardResponse.RisingUnsurveyed> risingUnsurveyed() {
 		return jdbc.query("""
 				with latest as (
@@ -117,7 +117,7 @@ public class DashboardService {
 				    select 1 from menu_checks c
 				    join stores s on s.id = c.store_id
 				    where c.menu_id = m.id and c.result <> 'INCONCLUSIVE'
-				      and s.store_type = 'INDEPENDENT' and s.status = 'ACTIVE')
+				      and s.store_type in ('INDEPENDENT', 'CHAIN') and s.status = 'ACTIVE')
 				order by t.rise_ratio desc nulls last, m.name
 				limit ?
 				""",

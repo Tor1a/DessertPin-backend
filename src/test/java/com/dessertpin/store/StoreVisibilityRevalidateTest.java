@@ -72,7 +72,7 @@ class StoreVisibilityRevalidateTest extends IntegrationTest {
 	@Test
 	void 유형이나_영업_상태가_바뀌어도_재생성한다() {
 		sells("dujjonku", "TRENDING");
-		service.update(store, patch(null, StoreType.CHAIN, null, null));
+		service.update(store, patch(null, StoreType.CONVENIENCE, null, null));
 		assertThat(revalidator.calls()).hasSize(1);
 		revalidator.reset();
 		service.update(store, patch(null, null, StoreStatus.CLOSED, null));

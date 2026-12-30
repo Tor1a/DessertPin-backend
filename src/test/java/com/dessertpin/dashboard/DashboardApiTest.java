@@ -79,7 +79,7 @@ class DashboardApiTest extends IntegrationTest {
 		store("C", "INDEPENDENT", NOW.minus(Duration.ofDays(1)));
 		UUID b = store("B", "INDEPENDENT", NOW.minus(Duration.ofDays(8)));
 		UUID a = store("A", "INDEPENDENT", null);
-		store("체인", "CHAIN", null);
+		store("편의점", "CONVENIENCE", null);
 
 		dashboard()
 				.andExpect(header().string("Cache-Control", "private, no-store"))
@@ -400,12 +400,12 @@ class DashboardApiTest extends IntegrationTest {
 			check(surveyed, menu, "INCONCLUSIVE");
 			check(surveyed, menu, result);
 		}
-		// 개인 매장이 아닌 곳의 기록은 조사로 치지 않는다.
-		int chainOnly = PublicFixtures.menu(jdbc, "chain-only", "체인만", "TRENDING");
-		snapshot(chainOnly, "NAVER", true, 2.0, 1);
-		check(store("체인", "CHAIN", null), chainOnly, "FOUND");
+		// 개인 매장도 체인 지점도 아닌 곳의 기록은 조사로 치지 않는다.
+		int convenienceOnly = PublicFixtures.menu(jdbc, "convenience-only", "편의점만", "TRENDING");
+		snapshot(convenienceOnly, "NAVER", true, 2.0, 1);
+		check(store("편의점", "CONVENIENCE", null), convenienceOnly, "FOUND");
 
-		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(chainOnly)));
+		dashboard().andExpect(jsonPath("$.risingUnsurveyed[*].id", contains(convenienceOnly)));
 	}
 
 	@Test
@@ -479,7 +479,7 @@ class DashboardApiTest extends IntegrationTest {
 		UUID closed = store("폐업", "INDEPENDENT", null);
 		jdbc.update("update stores set status = 'CLOSED' where id = ?", closed);
 		recheck(closed, menu, "ENDED", 100);
-		recheck(store("체인", "CHAIN", null), menu, "ENDED", 100);
+		recheck(store("편의점", "CONVENIENCE", null), menu, "ENDED", 100);
 		recheck(store("보관메뉴", "INDEPENDENT", null), archived, "ENDED", 100);
 
 		dashboard()

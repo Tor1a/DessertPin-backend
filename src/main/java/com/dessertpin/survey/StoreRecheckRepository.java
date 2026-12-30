@@ -27,7 +27,7 @@ public class StoreRecheckRepository {
 				from store_rechecks r
 				join stores s on s.id = r.store_id
 				join menus m on m.id = r.menu_id
-				where s.store_type = 'INDEPENDENT' and s.status = 'ACTIVE' and m.status <> 'ARCHIVED'
+				where s.store_type in ('INDEPENDENT', 'CHAIN') and s.status = 'ACTIVE' and m.status <> 'ARCHIVED'
 				order by r.requested_at, s.name, r.store_id, r.menu_id
 				""", (rs, i) -> new Recheck(rs.getObject("store_id", UUID.class), rs.getString("store_name"),
 				rs.getInt("menu_id"), rs.getString("menu_name"), rs.getString("source_kind"),

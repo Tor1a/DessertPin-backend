@@ -22,7 +22,7 @@ public interface SurveyQueryRepository extends Repository<MenuCheck, Long> {
 
 	@Query("""
 		select s from Store s
-		where s.storeType = com.dessertpin.store.StoreType.INDEPENDENT
+		where s.storeType in (com.dessertpin.store.StoreType.INDEPENDENT, com.dessertpin.store.StoreType.CHAIN)
 		  and s.status = com.dessertpin.store.StoreStatus.ACTIVE
 		order by s.createdAt, s.id
 		""")
@@ -30,7 +30,7 @@ public interface SurveyQueryRepository extends Repository<MenuCheck, Long> {
 
 	@Query("""
 		select s from Store s
-		where s.storeType = com.dessertpin.store.StoreType.INDEPENDENT
+		where s.storeType in (com.dessertpin.store.StoreType.INDEPENDENT, com.dessertpin.store.StoreType.CHAIN)
 		  and s.status = com.dessertpin.store.StoreStatus.ACTIVE
 		  and exists (select 1 from s.areas a where a.id = :areaId)
 		order by s.createdAt, s.id
