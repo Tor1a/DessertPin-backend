@@ -211,6 +211,12 @@ public class StoreMenu {
 		this.autoHiddenAt = null;
 	}
 
+	/** 운영자가 다시 올린다. 쌓인 자동 미발견 횟수도 지워 다음 한 번의 미발견으로 다시 내려가지 않게 한다. */
+	public void unhideByAdmin() {
+		unhide();
+		this.autoMissCount = 0;
+	}
+
 	public void end() {
 		this.active = false;
 	}

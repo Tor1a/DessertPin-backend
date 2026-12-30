@@ -28,7 +28,7 @@ class TownWordsTest {
 	@Test
 	void 번길은_숫자와_번길을_뗀다() {
 		assertThat(TownWords.of("부일로205번길 12", List.of()))
-			.containsExactly("부일로");
+			.containsExactly("부일로", "부일");
 	}
 
 	@Test

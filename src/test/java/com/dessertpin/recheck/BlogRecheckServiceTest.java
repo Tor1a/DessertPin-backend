@@ -9,11 +9,13 @@ import com.dessertpin.support.MutableClock;
 import com.dessertpin.support.PublicFixtures;
 import com.dessertpin.support.RecordingPageRevalidator;
 import com.dessertpin.support.StubBlogTitleSource;
+import com.dessertpin.survey.StoreMenuService;
 import com.dessertpin.trend.TrendSourceException.Reason;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +38,9 @@ class BlogRecheckServiceTest extends IntegrationTest {
 
 	@Autowired
 	BlogRecheckService service;
+
+	@Autowired
+	StoreMenuService storeMenuService;
 
 	@Autowired
 	BlogRecheckRunRepository runs;
@@ -329,6 +334,55 @@ class BlogRecheckServiceTest extends IntegrationTest {
 		assertThat(((Timestamp) 행(neverChecked).get("auto_checked_at")).toInstant()).isEqualTo(NOW);
 		assertThat(((Timestamp) 행(checkedBefore).get("auto_checked_at")).toInstant())
 			.isEqualTo(NOW.minus(Duration.ofDays(8)));
+	}
+
+	@Test
+	void 못_찾은_기록은_7일_안에_다시_검색하지_않는다() {
+		UUID id = 기본_판매();
+		service.runOnce();
+
+		clock.advance(Duration.ofMinutes(5));
+		BlogRecheckRun sameDay = service.runOnce();
+		clock.advance(Duration.ofDays(1));
+		BlogRecheckRun nextDay = service.runOnce();
+
+		assertThat(sameDay.searches()).isZero();
+		assertThat(nextDay.searches()).isZero();
+		assertThat(행(id).get("auto_miss_count")).isEqualTo(1);
+		assertThat(행(id).get("hidden_reason")).isNull();
+	}
+
+	@Test
+	void 운영자가_다시_올리면_다음_한_번의_미발견으로_숨기지_않는다() {
+		UUID id = 기본_판매();
+		Timestamp eightDaysAgo = Timestamp.from(NOW.minus(Duration.ofDays(8)));
+		jdbc.update("update store_menus set hidden_at = ?, hidden_reason = 'STALE', auto_hidden_at = ?, "
+			+ "auto_checked_at = ?, auto_miss_count = 2 where id = ?", eightDaysAgo, eightDaysAgo, eightDaysAgo, id);
+
+		storeMenuService.setHidden(id, false);
+		assertThat(행(id).get("auto_miss_count")).isEqualTo(0);
+		BlogRecheckRun run = service.runOnce();
+
+		assertThat(run.searches()).isEqualTo(1);
+		assertThat(run.hidden()).isZero();
+		assertThat(행(id).get("hidden_reason")).isNull();
+		assertThat(행(id).get("auto_miss_count")).isEqualTo(1);
+	}
+
+	@Test
+	void 실행_중에도_검색_50건마다_진행_상황을_남긴다() {
+		for (int i = 0; i < 52; i++) {
+			판매(매장("르빵집 " + i + "호점", true), NOW.minus(Duration.ofDays(40)));
+		}
+		List<Integer> saved = new ArrayList<>();
+		source.onFetch(() -> saved.add(오늘_검색_합()));
+
+		service.runOnce();
+
+		assertThat(saved).hasSize(52);
+		assertThat(saved.get(49)).isZero();
+		assertThat(saved.get(50)).isEqualTo(50);
+		assertThat(jdbc.queryForObject("select attempted from blog_recheck_runs", Integer.class)).isEqualTo(52);
 	}
 
 	@Test

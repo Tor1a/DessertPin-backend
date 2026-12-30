@@ -35,6 +35,15 @@ public class BlogRecheckRunRepository {
 				Timestamp.from(now));
 	}
 
+	/** 실행 중 건수를 저장한다. 끝났는지는 바꾸지 않는다. */
+	public void saveProgress(long id, Counts c) {
+		jdbc.update("""
+			update blog_recheck_runs
+			set attempted = ?, verified = ?, hidden = ?, revived = ?, searches = ?
+			where id = ?
+			""", c.attempted(), c.verified(), c.hidden(), c.revived(), c.searches(), id);
+	}
+
 	public void finish(long id, Counts c, Instant now, boolean quotaHit, String error) {
 		jdbc.update("""
 			update blog_recheck_runs

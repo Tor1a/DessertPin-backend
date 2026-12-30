@@ -43,6 +43,7 @@ public class BlogRecheckService {
 	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 	private static final int RECENT_SKIP_DAYS = 7;
 	private static final int MAX_CONSECUTIVE_ERRORS = 10;
+	private static final int PROGRESS_SAVE_INTERVAL = 50;
 	private static final String KEY_MISSING = "NAVER_KEY_MISSING";
 	private static final String TOO_MANY_ERRORS = "TOO_MANY_ERRORS";
 
@@ -118,7 +119,7 @@ public class BlogRecheckService {
 		try {
 			int remaining = remainingToday();
 			if (remaining > 0) {
-				stop = source.available() ? process(remaining, tally) : new Stop(false, KEY_MISSING);
+				stop = source.available() ? process(runId, remaining, tally) : new Stop(false, KEY_MISSING);
 			}
 		} catch (Exception e) {
 			log.error("블로그 자동 재확인 중 예외: cause={}", e.getClass().getSimpleName());
@@ -136,10 +137,16 @@ public class BlogRecheckService {
 		return runs.find(runId).orElseThrow();
 	}
 
-	private Stop process(int limit, Tally tally) {
+	private Stop process(long runId, int limit, Tally tally) {
 		int consecutiveErrors = 0;
+		int savedSearches = 0;
 		boolean first = true;
 		for (Target target : targets(limit)) {
+			// 실행 중에 죽어도 오늘 쓴 검색 수가 상한 계산에 남도록 중간중간 저장한다.
+			if (tally.searches - savedSearches >= PROGRESS_SAVE_INTERVAL) {
+				runs.saveProgress(runId, tally.counts());
+				savedSearches = tally.searches;
+			}
 			if (!EvidenceMatcher.judgeable(target.storeName())) {
 				// 이름이 짧으면 오탐 위험이 커서 검색하지 않는다. 다음 순번으로 미루기만 한다.
 				jdbc.update("update store_menus set auto_checked_at = ? where id = ?",
@@ -231,11 +238,12 @@ public class BlogRecheckService {
 			  and s.store_type in ('INDEPENDENT','CHAIN') and s.status = 'ACTIVE'
 			  and m.status not in ('ARCHIVED','CANDIDATE')
 			  and (sm.last_verified_at is null or sm.last_verified_at < ?)
+			  and (sm.auto_checked_at is null or sm.auto_checked_at < ?)
 			order by sm.auto_checked_at nulls first, sm.last_verified_at nulls first, sm.id
 			limit ?
 			""", (rs, i) -> new Target(rs.getObject("id", UUID.class), rs.getObject("store_id", UUID.class),
 				rs.getString("store_name"), rs.getString("address"), rs.getInt("menu_id"),
-				rs.getString("menu_name")), Timestamp.from(recent), limit);
+				rs.getString("menu_name")), Timestamp.from(recent), Timestamp.from(recent), limit);
 	}
 
 	/** 메뉴 대표 이름과 별칭. */

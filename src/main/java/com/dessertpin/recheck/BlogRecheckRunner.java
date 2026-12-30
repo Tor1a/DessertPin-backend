@@ -32,7 +32,7 @@ public class BlogRecheckRunner {
 
 	@Scheduled(cron = "0 40 6 * * *", zone = "Asia/Seoul")
 	public void scheduled() {
-		if (!properties.scheduleEnabled() || service.dailyLimit() == 0) {
+		if (!properties.scheduleEnabled() || service.dailyLimit() <= 0) {
 			return;
 		}
 		if (!start()) {

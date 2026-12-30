@@ -42,7 +42,8 @@ public final class TownWords {
 			return;
 		}
 		if (NUMBERED_LANE.matcher(word).find()) {
-			addIfLongEnough(words, NUMBERED_LANE.matcher(word).replaceFirst(""));
+			// "부일로205번길" -> "부일로"와 접미사를 뗀 "부일".
+			addAreaWord(words, NUMBERED_LANE.matcher(word).replaceFirst(""));
 		} else if (endsWithAny(word, DISTRICT_SUFFIXES) || endsWithAny(word, NEIGHBORHOOD_SUFFIXES)) {
 			words.add(EvidenceMatcher.normalize(word));
 			addIfLongEnough(words, stem(word));

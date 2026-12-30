@@ -73,6 +73,21 @@ class EvidenceMatcherTest {
 	}
 
 	@Test
+	void 본점은_지점어로_요구하지_않는다() {
+		MatchTarget main = new MatchTarget("르빵집 본점", List.of("머랭롤"), Set.of("부천"));
+		assertThat(matches(main, post("부천 르빵집 머랭롤", ""))).isTrue();
+		assertThat(EvidenceMatcher.judgeable("르빵집 본점")).isTrue();
+		assertThat(EvidenceMatcher.judgeable("빵집 본점")).isFalse();
+	}
+
+	@Test
+	void 가게_이름이_나오는_모든_자리의_앞뒤를_본다() {
+		assertThat(matches(LEBBANG, post("부천", "르빵" + "가".repeat(100) + "르빵 머랭롤"))).isTrue();
+		assertThat(matches(LEBBANG, post("부천", "르빵" + "가".repeat(100) + "르빵" + "나".repeat(60) + "머랭롤")))
+			.isFalse();
+	}
+
+	@Test
 	void 별칭으로도_맞는다() {
 		MatchTarget target = new MatchTarget("르빵", List.of("", "두바이 쫀득 쿠키", "두쫀쿠"), Set.of("", "부천"));
 		assertThat(matches(target, post("부천 르빵 두쫀쿠", ""))).isTrue();

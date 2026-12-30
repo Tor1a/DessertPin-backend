@@ -16,6 +16,7 @@ public final class EvidenceMatcher {
 	private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
 	private static final Pattern WHITESPACE = Pattern.compile("[\\s\\p{Z}]+");
 	private static final String BRANCH_SUFFIX = "점";
+	private static final String MAIN_BRANCH = "본점";
 	private static final int MENU_WINDOW = 40;
 	private static final int MIN_BRANCH_STEM_LENGTH = 2;
 	private static final int MIN_JUDGEABLE_NAME_LENGTH = 3;
@@ -74,22 +75,30 @@ public final class EvidenceMatcher {
 		return normalized;
 	}
 
-	// 메뉴가 제목에 있거나, 가게 이름이 처음 나온 자리의 앞뒤 40자 안에 있어야 한다.
+	// 메뉴가 제목에 있거나, 가게 이름이 나온 어느 자리든 앞뒤 40자 안에 있어야 한다.
 	private static boolean mentionsMenu(String title, String text, String storeName, List<String> menuTerms) {
-		int at = text.indexOf(storeName);
-		String nearName = text.substring(Math.max(0, at - MENU_WINDOW),
-			Math.min(text.length(), at + storeName.length() + MENU_WINDOW));
-		return menuTerms.stream().anyMatch(term -> title.contains(term) || nearName.contains(term));
+		if (menuTerms.stream().anyMatch(title::contains)) {
+			return true;
+		}
+		for (int at = text.indexOf(storeName); at >= 0; at = text.indexOf(storeName, at + 1)) {
+			String nearName = text.substring(Math.max(0, at - MENU_WINDOW),
+				Math.min(text.length(), at + storeName.length() + MENU_WINDOW));
+			if (menuTerms.stream().anyMatch(nearName::contains)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
-	/** 정규화한 가게 이름. "본점 이름 + …점" 꼴이면 branch에 지점어가 들어간다. */
+	/** 정규화한 가게 이름. "본점 이름 + …점" 꼴이면 branch에 지점어가 들어간다. 지점어가 "본점"이면 요구하지 않는다. */
 	private record StoreName(String base, String branch) {
 
 		static StoreName parse(String storeName) {
 			String[] words = storeName.strip().split("[\\s\\p{Z}]+");
 			if (words.length > 1 && words[words.length - 1].endsWith(BRANCH_SUFFIX)) {
 				String base = String.join("", Arrays.copyOf(words, words.length - 1));
-				return new StoreName(normalize(base), normalize(words[words.length - 1]));
+				String last = words[words.length - 1];
+				return new StoreName(normalize(base), MAIN_BRANCH.equals(last) ? null : normalize(last));
 			}
 			return new StoreName(normalize(storeName), null);
 		}

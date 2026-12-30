@@ -22,7 +22,7 @@ public class AdminBlogRecheckController {
 
 	@PostMapping("/run")
 	ResponseEntity<Void> run() {
-		if (service.dailyLimit() == 0) {
+		if (service.dailyLimit() <= 0) {
 			throw new BlogRecheckDisabledException();
 		}
 		if (!runner.start()) {

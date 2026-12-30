@@ -165,6 +165,13 @@ class BlogRecheckApiTest extends IntegrationTest {
 	}
 
 	@Test
+	void 하루_상한이_음수여도_400() throws Exception {
+		service.overrideDailyLimit(-1);
+
+		run().andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BLOG_RECHECK_DISABLED"));
+	}
+
+	@Test
 	void 기록이_없으면_204() throws Exception {
 		latest().andExpect(status().isNoContent())
 				.andExpect(header().string("Cache-Control", "private, no-store"));
